@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Données fiables</title>
+<style>
+:root{--ok:#1a7f37;--err:#c62828;--warn:#b26a00;--bg:#f6f7f9;--line:#d0d5dd;--ink:#1d2433;--blue:#1b4fd8}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+header{background:var(--blue);color:#fff;padding:12px 14px;position:sticky;top:0;z-index:20}
+header h1{font-size:17px;margin:0}
+header small{opacity:.85}
+main{padding:12px;max-width:1100px;margin:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+button,.btn{font:inherit;border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:#fff;cursor:pointer}
+button.sec,.btn.sec{background:#e8ecf5;color:var(--ink)}
+button.big{width:100%;padding:14px;font-size:16px;font-weight:600}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1}
+input[type=text],input[type=password]{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+table{border-collapse:separate;border-spacing:0;font-size:12px}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;text-align:center;background:#fff}
+thead th{position:sticky;top:0;background:#eef1f8;z-index:3;padding:4px 2px}
+thead tr:nth-child(2) th{top:25px}
+th.lab,td.lab{position:sticky;left:0;z-index:2;background:#f3f5fa;text-align:left;padding:4px 6px;min-width:120px;max-width:120px;font-weight:600}
+thead th.lab{z-index:5}
+td.sep,th.sep{border-right:2px solid #8a93a6}
+td input{width:40px;border:0;text-align:center;padding:6px 0;font:inherit;background:transparent}
+td.err{background:#fde2e2}
+td.warn{background:#fff0cf}
+td.dbt{outline:2px dashed #7a3cff;outline-offset:-2px}
+tr.grp td.lab{background:#dfe5f3}
+.res{border-left:6px solid var(--ok)}
+.res.bad{border-left-color:var(--err)}
+.big-status{font-size:19px;font-weight:700}
+.ok{color:var(--ok)}.bad{color:var(--err)}.wr{color:var(--warn)}
+ul.issues{padding-left:18px;margin:6px 0}
+ul.issues li{margin:6px 0}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;color:#fff;margin-right:4px}
+.tag.e{background:var(--err)}.tag.w{background:var(--warn)}
+.hist div{display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.hist span.s{font-weight:700}
+#preview{max-width:100%;max-height:220px;border-radius:8px;display:none;margin-top:8px}
+.msg{font-size:13px;color:#555;margin:6px 0}
+details summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<header><h1>Données fiables</h1><small>Vérification des effectifs : âge · sexe · année d'études</small></header>
+<main>
+
+<div class="card">
+  <input type="text" id="school" placeholder="Nom de l'école (ex. EP Guider A)">
+  <div class="row" style="margin-top:8px">
+    <label class="btn" for="cam">📷 Photographier</label>
+    <label class="btn sec" for="gal">🖼️ Choisir une image</label>
+  </div>
+  <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="gal" accept="image/*" hidden>
+  <img id="preview" alt="">
+  <button class="big" id="readBtn" style="margin-top:8px" disabled>🤖 Lire la photo avec l'IA</button>
+  <div class="msg" id="readMsg">Prenez la page entière, bien droite et bien éclairée.</div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <strong>Grille à vérifier</strong>
+    <span class="msg">Touchez une case pour corriger</span>
+  </div>
+  <div class="tablewrap" style="margin-top:8px"><table id="grid"></table></div>
+  <div class="row" style="margin-top:10px">
+    <button class="big" id="checkBtn">✔ Vérifier</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="sec" id="newBtn">Nouvelle école</button>
+    <button class="sec" id="demoBtn">Exemple fictif</button>
+  </div>
+</div>
+
+<div id="result"></div>
+
+<div class="card">
+  <strong>Écoles contrôlées</strong>
+  <div class="hist" id="hist"></div>
+  <div class="row" style="margin-top:8px">
+    <button class="sec" id="csvBtn">Exporter en CSV (Excel)</button>
+    <button class="sec" id="clearBtn">Vider la liste</button>
+  </div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>⚙️ Réglage de la lecture par IA</summary>
+    <p class="msg">La lecture automatique demande une connexion internet et une clé API Anthropic (console.anthropic.com). La clé reste uniquement dans ce téléphone. Utilisez cette page pour un usage personnel, ne partagez pas votre clé.</p>
+    <input type="password" id="apikey" placeholder="Clé API (sk-ant-...)">
+    <div class="row" style="margin-top:8px"><button class="sec" id="saveKey">Enregistrer la clé</button></div>
+  </details>
+</div>
+
+</main>
+
+<!-- ===================== MOTEUR DE CONTRÔLE ===================== -->
+<script id="engine">
+const CLASSES = ['SIL','CP','CE I','CE II','CM I','CM II'];
+const AGEVALS = [3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18];
+const AGELABELS = ['Moins de 4 ans','4 ans','5 ans','6 ans','7 ans','8 ans','9 ans','10 ans','11 ans','12 ans','13 ans','14 ans','15 ans','16 ans','17 ans','18 ans et +'];
+const MINAGE = [5,6,7,8,9,10];
+const NCOL = 21; // 6 classes x (G,F,T) + Total (G,F,T)
+const ROWS = [
+  {id:'A', label:'Total élèves (A)', kind:'A'},
+  {id:'R', label:'Dont redoublants', kind:'R'},
+  ...AGELABELS.map((l,i)=>({id:'a'+i, label:l, kind:'age', age:AGEVALS[i]})),
+  {id:'B', label:'Total effectifs (B)', kind:'B'},
+  {id:'N', label:'Sans acte de naissance', kind:'N'}
+];
+const AGEIDS = ROWS.filter(r=>r.kind==='age').map(r=>r.id);
+const SUB = ['G','F','T'];
+const SUBNAME = ['garçons','filles','total'];
+
+function emptyData(){
+  const rows={}; ROWS.forEach(r=>rows[r.id]=new Array(NCOL).fill(null));
+  return {rows, div:new Array(7).fill(null)};
+}
+function colName(c){
+  const g=Math.floor(c/3), s=c%3;
+  return (g<6?CLASSES[g]:'Total école')+' ('+SUBNAME[s]+')';
+}
+function rowLabel(id){const r=ROWS.find(x=>x.id===id);return r?r.label:id;}
+
+function check(data){
+  const issues=[]; // {level,msg,cells:[[rowId,col]|['div',i]]}
+  const val=(r,c)=>{const x=data.rows[r][c];return x==null||isNaN(x)?0:Number(x)};
+  const blank=(r,c)=>data.rows[r][c]==null||data.rows[r][c]==='';
+  const add=(level,msg,cells)=>issues.push({level,msg,cells:cells||[]});
+
+  // 1. garçons + filles = total, pour chaque ligne et chaque groupe
+  ROWS.forEach(row=>{
+    for(let g=0;g<7;g++){
+      const G=3*g,F=G+1,T=G+2, id=row.id;
+      if(blank(id,G)&&blank(id,F)&&blank(id,T)) continue;
+      if(val(id,G)+val(id,F)!==val(id,T)){
+        add('err',`${row.label}, ${g<6?CLASSES[g]:'Total école'} : garçons ${val(id,G)} + filles ${val(id,F)} = ${val(id,G)+val(id,F)}, mais le total écrit est ${val(id,T)}.`,[[id,G],[id,F],[id,T]]);
+      }
+    }
+  });
+  // 2. somme des 6 classes = colonne Total école
+  ROWS.forEach(row=>{
+    const id=row.id;
+    let any=false; for(let c=0;c<NCOL;c++) if(!blank(id,c)) any=true;
+    if(!any) return;
+    for(let s=0;s<3;s++){
+      let sum=0; for(let g=0;g<6;g++) sum+=val(id,3*g+s);
+      const tc=18+s;
+      if(sum!==val(id,tc)){
+        add('err',`${row.label}, ${SUBNAME[s]} : somme des 6 classes = ${sum}, mais "Total école" = ${val(id,tc)}.`,[[id,tc]]);
+      }
+    }
+  });
+  // 3. somme des âges = (B) écrit
+  for(let c=0;c<NCOL;c++){
+    let sum=0, any=false;
+    AGEIDS.forEach(id=>{sum+=val(id,c); if(!blank(id,c)) any=true;});
+    if(!any && blank('B',c)) continue;
+    if(sum!==val('B',c)){
+      add('err',`${colName(c)} : la somme des âges = ${sum}, mais le total (B) écrit = ${val('B',c)} (écart ${sum-val('B',c)>0?'+':''}${sum-val('B',c)}).`,[['B',c],...AGEIDS.filter(id=>!blank(id,c)).map(id=>[id,c])]);
+    }
+  }
+  // 4. (B) = (A)
+  for(let c=0;c<NCOL;c++){
+    if(blank('A',c)&&blank('B',c)) continue;
+    if(val('A',c)!==val('B',c)){
+      add('err',`${colName(c)} : effectif (A) = ${val('A',c)}, mais (B) = ${val('B',c)}.`,[['A',c],['B',c]]);
+    }
+  }
+  // 5. redoublants et sans acte <= effectif
+  ['R','N'].forEach(id=>{
+    for(let c=0;c<NCOL;c++){
+      if(val(id,c)>val('A',c)){
+        add('err',`${colName(c)} : ${rowLabel(id).toLowerCase()} (${val(id,c)}) dépasse l'effectif (A) (${val('A',c)}).`,[[id,c],['A',c]]);
+      }
+    }
+  });
+  // 6. divisions
+  let dsum=0; for(let i=0;i<6;i++) dsum+=data.div[i]==null?0:Number(data.div[i]);
+  const dtot=data.div[6]==null?0:Number(data.div[6]);
+  if(dsum!==dtot) add('err',`Nombre de divisions : la somme des classes = ${dsum}, mais le total écrit = ${dtot}.`,[['div',6]]);
+  for(let i=0;i<6;i++){
+    const d=data.div[i]==null?0:Number(data.div[i]);
+    const eff=val('A',3*i+2);
+    if(eff>0&&d===0) add('err',`${CLASSES[i]} : ${eff} élèves mais 0 division.`,[['div',i]]);
+    else if(eff===0&&d>0) add('warn',`${CLASSES[i]} : ${d} division(s) mais aucun élève.`,[['div',i]]);
+    else if(d>0&&eff/d>100) add('warn',`${CLASSES[i]} : ${eff} élèves pour ${d} division(s), soit ${Math.round(eff/d)} par division. À confirmer.`,[['div',i],['A',3*i+2]]);
+  }
+  // 7. cases vides pour A et B (classes)
+  for(let g=0;g<6;g++) for(let s=0;s<3;s++){
+    const c=3*g+s;
+    if(blank('A',c)) add('warn',`Case (A) vide : ${colName(c)}.`,[['A',c]]);
+  }
+  // 8. vraisemblance des âges
+  ROWS.filter(r=>r.kind==='age').forEach(row=>{
+    for(let g=0;g<6;g++){
+      const n=val(row.id,3*g+2)||val(row.id,3*g)+val(row.id,3*g+1);
+      if(n>0){
+        if(row.age<MINAGE[g]-1) add('warn',`${CLASSES[g]} : ${n} élève(s) de ${row.label.toLowerCase()}, très jeune(s) pour cette classe.`,[[row.id,3*g],[row.id,3*g+1],[row.id,3*g+2]]);
+        if(row.age>=15) add('warn',`${CLASSES[g]} : ${n} élève(s) de ${row.label.toLowerCase()}. À confirmer.`,[[row.id,3*g],[row.id,3*g+1],[row.id,3*g+2]]);
+      }
+    }
+  });
+  return issues;
+}
+if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS};
+</script>
+
+<!-- ===================== INTERFACE ===================== -->
+<script>
+const $=id=>document.getElementById(id);
+let data=emptyData(), doubtful={}, imgB64=null, imgType='image/jpeg', cellState={};
+
+/* ---------- grille ---------- */
+function buildGrid(){
+  const t=$('grid'); let h='<thead><tr><th class="lab" rowspan="2">Rubrique</th>';
+  for(let g=0;g<7;g++) h+=`<th colspan="3" class="${g==6?'':'sep'}">${g<6?CLASSES[g]:'Total'}</th>`;
+  h+='</tr><tr>';
+  for(let g=0;g<7;g++) SUB.forEach((s,i)=>h+=`<th class="${i==2&&g<6?'sep':''}">${s==='G'?'G':s==='F'?'F':'T'}</th>`);
+  h+='</tr></thead><tbody>';
+  // divisions
+  h+='<tr class="grp"><td class="lab">Divisions</td>';
+  for(let g=0;g<7;g++){
+    h+=`<td colspan="3" class="${g<6?'sep':''}" data-k="div:${g}"><input inputmode="numeric" data-r="div" data-c="${g}"></td>`;
+  }
+  h+='</tr>';
+  ROWS.forEach(r=>{
+    h+=`<tr${r.kind!=='age'?' class="grp"':''}><td class="lab">${r.label}</td>`;
+    for(let c=0;c<NCOL;c++) h+=`<td class="${c%3==2&&c<18?'sep':''}" data-k="${r.id}:${c}"><input inputmode="numeric" data-r="${r.id}" data-c="${c}"></td>`;
+    h+='</tr>';
+  });
+  t.innerHTML=h+'</tbody>';
+  t.addEventListener('input',e=>{
+    const i=e.target; if(!i.dataset.r) return;
+    const v=i.value.trim()===''?null:parseInt(i.value,10);
+    if(i.dataset.r==='div') data.div[+i.dataset.c]=isNaN(v)?null:v;
+    else data.rows[i.dataset.r][+i.dataset.c]=isNaN(v)?null:v;
+    delete doubtful[i.dataset.r+':'+i.dataset.c];
+    paintStates();
+  });
+}
+function fillGrid(){
+  document.querySelectorAll('#grid input').forEach(i=>{
+    const v=i.dataset.r==='div'?data.div[+i.dataset.c]:data.rows[i.dataset.r][+i.dataset.c];
+    i.value=v==null?'':v;
+  });
+  paintStates();
+}
+function paintStates(){
+  document.querySelectorAll('#grid td[data-k]').forEach(td=>{
+    td.classList.remove('err','warn','dbt');
+    const k=td.dataset.k;
+    if(cellState[k]) td.classList.add(cellState[k]);
+    if(doubtful[k]) td.classList.add('dbt');
+  });
+}
+
+/* ---------- vérification ---------- */
+let lastIssues=[];
+function run(){
+  const issues=check(data); lastIssues=issues;
+  cellState={};
+  issues.forEach(is=>is.cells.forEach(([r,c])=>{
+    const k=r+':'+c; if(is.level==='err') cellState[k]='err'; else if(!cellState[k]) cellState[k]='warn';
+  }));
+  paintStates();
+  const errs=issues.filter(i=>i.level==='err'), warns=issues.filter(i=>i.level==='warn');
+  const nd=Object.keys(doubtful).length;
+  let h=`<div class="card res ${errs.length?'bad':''}">`;
+  if(!errs.length) h+=`<div class="big-status ok">✔ Aucune erreur de calcul</div>`;
+  else h+=`<div class="big-status bad">✘ ${errs.length} erreur(s) à corriger</div>`;
+  if(warns.length) h+=`<div class="wr">⚠ ${warns.length} point(s) à vérifier</div>`;
+  if(nd) h+=`<div class="msg" style="color:#7a3cff">${nd} case(s) lues avec doute par l'IA (contour violet) : comparez avec la photo.</div>`;
+  if(errs.length){h+='<ul class="issues">'+errs.map(i=>`<li><span class="tag e">Erreur</span>${i.msg}</li>`).join('')+'</ul>';}
+  if(warns.length){h+='<ul class="issues">'+warns.map(i=>`<li><span class="tag w">À voir</span>${i.msg}</li>`).join('')+'</ul>';}
+  h+='<div class="msg">Une case dans la grille est colorée quand elle est concernée. Si l\'erreur vient d\'une mauvaise lecture, corrigez la case et revérifiez.</div>';
+  h+='<button class="big" id="saveBtn" style="margin-top:6px">💾 Enregistrer le résultat de cette école</button></div>';
+  $('result').innerHTML=h;
+  $('saveBtn').onclick=saveSchool;
+  $('result').scrollIntoView({behavior:'smooth'});
+}
+
+/* ---------- historique ---------- */
+const KEY='effectifs_schools';
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return[]}};
+function saveSchool(){
+  const name=$('school').value.trim()||'École sans nom';
+  const errs=lastIssues.filter(i=>i.level==='err'), warns=lastIssues.filter(i=>i.level==='warn');
+  const list=load().filter(s=>s.name!==name);
+  list.unshift({name,date:new Date().toLocaleString('fr-FR'),errs:errs.length,warns:warns.length,
+    msgs:errs.map(e=>e.msg).concat(warns.map(w=>'(à voir) '+w.msg)),data});
+  try{localStorage.setItem(KEY,JSON.stringify(list));}catch(e){alert('Stockage plein.');}
+  renderHist();
+}
+function renderHist(){
+  const l=load();
+  $('hist').innerHTML=l.length?l.map((s,i)=>`<div data-i="${i}"><span>${esc(s.name)}<br><small>${s.date}</small></span><span class="s ${s.errs?'bad':'ok'}">${s.errs?s.errs+' erreur(s)':'Correct'}</span></div>`).join(''):'<div class="msg">Aucune école enregistrée.</div>';
+  document.querySelectorAll('#hist div[data-i]').forEach(d=>d.onclick=()=>{
+    const s=load()[+d.dataset.i]; data=s.data; $('school').value=s.name; doubtful={}; fillGrid(); run();
+  });
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function csv(){
+  const l=load(); const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  let out='\ufeffÉcole;Date;Erreurs;À voir;Détail\n';
+  l.forEach(s=>out+=[q(s.name),q(s.date),s.errs,s.warns,q(s.msgs.join(' | '))].join(';')+'\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out],{type:'text/csv'})); a.download='controle-effectifs.csv'; a.click();
+}
+
+/* ---------- photo + IA ---------- */
+function onFile(f){
+  if(!f) return;
+  const img=new Image(), url=URL.createObjectURL(f);
+  img.onload=()=>{
+    const M=2000, k=Math.min(1,M/Math.max(img.width,img.height));
+    const cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    const d=cv.toDataURL('image/jpeg',0.85); imgB64=d.split(',')[1]; imgType='image/jpeg';
+    $('preview').src=d; $('preview').style.display='block'; $('readBtn').disabled=false;
+    $('readMsg').textContent='Image prête. Touchez « Lire la photo avec l\'IA ».';
+  };
+  img.src=url;
+}
+function prompt_(){
+  const ids=ROWS.map(r=>r.id+' = '+r.label).join('\n');
+  return `Tu lis la photo d'un formulaire scolaire camerounais « Effectifs d'élèves inscrits dans l'école, répartition par âge, sexe et année d'études ». Il est rempli à la main.
+Colonnes dans l'ordre (21 valeurs par ligne) : pour chacune des 6 classes (SIL, CP, CE I, CE II, CM I, CM II) : Garçons, Filles, Total ; puis les 3 mêmes colonnes pour le « Total » de l'école.
+Lignes (identifiants) :
+${ids}
+« divisions » : 7 valeurs (nombre de divisions des 6 classes, puis le total).
+Règles : recopie EXACTEMENT ce qui est écrit, même si c'est faux ou incohérent, sans rien calculer ni corriger. Case vide = null. Un « 0 » écrit = 0. Si un chiffre est illisible ou ambigu, donne ta meilleure lecture ET ajoute [identifiant_ligne, index_colonne_0_à_20] dans « doubtful » (pour divisions utilise ["div", index_0_à_6]).
+Réponds UNIQUEMENT par un JSON : {"school":"nom si visible","divisions":[7 valeurs],"rows":{"A":[21 valeurs],"R":[21],...toutes les lignes...},"doubtful":[["A",3]]}`;
+}
+async function readAI(){
+  const key=localStorage.getItem('effectifs_key');
+  if(!key){alert('Entrez d\'abord votre clé API dans « Réglage de la lecture par IA » (en bas).');return;}
+  $('readBtn').disabled=true; $('readMsg').textContent='Lecture en cours... (10 à 40 secondes)';
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{
+      'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:6000,messages:[{role:'user',content:[
+        {type:'image',source:{type:'base64',media_type:imgType,data:imgB64}},{type:'text',text:prompt_()}]}]})});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error&&j.error.message||r.status);
+    const txt=j.content.map(x=>x.text||'').join('');
+    const m=txt.match(/\{[\s\S]*\}/); if(!m) throw new Error('Réponse illisible');
+    const o=JSON.parse(m[0]);
+    const d=emptyData();
+    ROWS.forEach(rw=>{const a=(o.rows||{})[rw.id]; if(Array.isArray(a)) for(let c=0;c<NCOL;c++){const v=a[c]; d.rows[rw.id][c]=(v==null||v==='')?null:parseInt(v,10)}});
+    if(Array.isArray(o.divisions)) for(let i=0;i<7;i++){const v=o.divisions[i]; d.div[i]=(v==null||v==='')?null:parseInt(v,10)}
+    data=d; doubtful={}; (o.doubtful||[]).forEach(p=>{doubtful[p[0]+':'+p[1]]=1});
+    if(o.school&&!$('school').value) $('school').value=o.school;
+    fillGrid(); $('readMsg').textContent='Lecture terminée. Les cases douteuses ont un contour violet. Vérifiez puis touchez « Vérifier ».';
+    run();
+  }catch(e){ $('readMsg').textContent='Échec de la lecture : '+e.message+' (connexion ou clé ?)'; }
+  $('readBtn').disabled=false;
+}
+
+/* ---------- exemple fictif ---------- */
+function demo(){
+  const d=emptyData();
+  const set=(id,g,f)=>{for(let c=0;c<6;c++){} };
+  // effectifs par classe (G,F)
+  const eff=[[20,18],[22,20],[19,21],[18,17],[16,15],[14,15]];
+  const red=[[2,1],[3,2],[1,1],[2,0],[0,1],[1,1]];
+  // répartition par âge simple : tous à l'âge 6+classe, sauf répartition en 2 âges
+  eff.forEach((e,g)=>{
+    [0,1].forEach(s=>{
+      const n=e[s], a1=Math.floor(n/2), a2=n-a1, base=2+g+0; // index lignes d'âge (5 ans = a2)
+      d.rows['a'+(base+1)][3*g+s]=a1; d.rows['a'+(base+2)][3*g+s]=a2;
+      d.rows.A[3*g+s]=n; d.rows.B[3*g+s]=n; d.rows.R[3*g+s]=red[g][s]; d.rows.N[3*g+s]=s?2:1;
+    });
+  });
+  // totaux T et colonne Total école
+  ROWS.forEach(r=>{
+    for(let g=0;g<6;g++){const G=d.rows[r.id][3*g],F=d.rows[r.id][3*g+1]; if(G!=null||F!=null) d.rows[r.id][3*g+2]=(G||0)+(F||0);}
+    for(let s=0;s<3;s++){let t=0,any=false;for(let g=0;g<6;g++){const v=d.rows[r.id][3*g+s]; if(v!=null){t+=v;any=true}} if(any) d.rows[r.id][18+s]=t;}
+  });
+  d.div=[1,1,1,1,1,1,6];
+  // erreurs volontaires
+  d.rows.B[0]=12; d.rows.B[2]=d.rows.B[0]+d.rows.B[1];             // SIL garçons : (B) ne suit pas (A)
+  d.rows.a5[3*3]+=2; // CE II garçons : un détail d'âge faux alors que les totaux semblent justes
+  return d;
+}
+
+/* ---------- init ---------- */
+buildGrid(); fillGrid(); renderHist();
+$('cam').onchange=e=>onFile(e.target.files[0]); $('gal').onchange=e=>onFile(e.target.files[0]);
+$('readBtn').onclick=readAI; $('checkBtn').onclick=run; $('csvBtn').onclick=csv;
+$('newBtn').onclick=()=>{data=emptyData();doubtful={};cellState={};$('school').value='';$('result').innerHTML='';$('preview').style.display='none';imgB64=null;$('readBtn').disabled=true;fillGrid();};
+$('demoBtn').onclick=()=>{data=demo();doubtful={};$('school').value='École fictive (exemple)';fillGrid();run();};
+$('clearBtn').onclick=()=>{if(confirm('Vider la liste des écoles ?')){localStorage.removeItem(KEY);renderHist();}};
+$('saveKey').onclick=()=>{localStorage.setItem('effectifs_key',$('apikey').value.trim());$('apikey').value='';alert('Clé enregistrée sur ce téléphone.');};
+</script>
+</body>
+</html>

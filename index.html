@@ -70,6 +70,12 @@ details summary{cursor:pointer;font-weight:600}
     <strong>Grille à vérifier</strong>
     <span class="msg">Touchez une case pour corriger</span>
   </div>
+  <div class="row" style="margin-top:8px">
+    <button class="sec" id="vRows">Lignes avec incohérences</button>
+    <button class="sec" id="vCols">Colonnes avec incohérences</button>
+  </div>
+  <button class="sec" id="vAll" style="width:100%;margin-top:6px;display:none">Afficher tout le tableau</button>
+  <div class="msg" id="viewInfo"></div>
   <div class="tablewrap" style="margin-top:8px"><table id="grid"></table></div>
   <div class="row" style="margin-top:10px">
     <button class="big" id="checkBtn">✔ Vérifier</button>
@@ -134,7 +140,7 @@ function check(data){
   const issues=[]; // {level,msg,cells:[[rowId,col]|['div',i]]}
   const val=(r,c)=>{const x=data.rows[r][c];return x==null||isNaN(x)?0:Number(x)};
   const blank=(r,c)=>data.rows[r][c]==null||data.rows[r][c]==='';
-  const add=(level,msg,cells)=>issues.push({level,msg,cells:cells||[]});
+  const add=(level,msg,cells,axis)=>issues.push({level,msg,cells:cells||[],axis:axis||null});
 
   // 1. garçons + filles = total, pour chaque ligne et chaque groupe
   ROWS.forEach(row=>{
@@ -142,7 +148,7 @@ function check(data){
       const G=3*g,F=G+1,T=G+2, id=row.id;
       if(blank(id,G)&&blank(id,F)&&blank(id,T)) continue;
       if(val(id,G)+val(id,F)!==val(id,T)){
-        add('err',`${row.label}, ${g<6?CLASSES[g]:'Total école'} : garçons ${val(id,G)} + filles ${val(id,F)} = ${val(id,G)+val(id,F)}, mais le total écrit est ${val(id,T)}.`,[[id,G],[id,F],[id,T]]);
+        add('err',`${row.label}, ${g<6?CLASSES[g]:'Total école'} : garçons ${val(id,G)} + filles ${val(id,F)} = ${val(id,G)+val(id,F)}, mais le total écrit est ${val(id,T)}.`,[[id,G],[id,F],[id,T]],'row');
       }
     }
   });
@@ -155,7 +161,7 @@ function check(data){
       let sum=0; for(let g=0;g<6;g++) sum+=val(id,3*g+s);
       const tc=18+s;
       if(sum!==val(id,tc)){
-        add('err',`${row.label}, ${SUBNAME[s]} : somme des 6 classes = ${sum}, mais "Total école" = ${val(id,tc)}.`,[[id,tc]]);
+        add('err',`${row.label}, ${SUBNAME[s]} : somme des 6 classes = ${sum}, mais "Total école" = ${val(id,tc)}.`,[[id,tc]],'row');
       }
     }
   });
@@ -165,32 +171,32 @@ function check(data){
     AGEIDS.forEach(id=>{sum+=val(id,c); if(!blank(id,c)) any=true;});
     if(!any && blank('B',c)) continue;
     if(sum!==val('B',c)){
-      add('err',`${colName(c)} : la somme des âges = ${sum}, mais le total (B) écrit = ${val('B',c)} (écart ${sum-val('B',c)>0?'+':''}${sum-val('B',c)}).`,[['B',c],...AGEIDS.filter(id=>!blank(id,c)).map(id=>[id,c])]);
+      add('err',`${colName(c)} : la somme des âges = ${sum}, mais le total (B) écrit = ${val('B',c)} (écart ${sum-val('B',c)>0?'+':''}${sum-val('B',c)}).`,[['B',c],...AGEIDS.filter(id=>!blank(id,c)).map(id=>[id,c])],'col');
     }
   }
   // 4. (B) = (A)
   for(let c=0;c<NCOL;c++){
     if(blank('A',c)&&blank('B',c)) continue;
     if(val('A',c)!==val('B',c)){
-      add('err',`${colName(c)} : effectif (A) = ${val('A',c)}, mais (B) = ${val('B',c)}.`,[['A',c],['B',c]]);
+      add('err',`${colName(c)} : effectif (A) = ${val('A',c)}, mais (B) = ${val('B',c)}.`,[['A',c],['B',c]],'col');
     }
   }
   // 5. redoublants et sans acte <= effectif
   ['R','N'].forEach(id=>{
     for(let c=0;c<NCOL;c++){
       if(val(id,c)>val('A',c)){
-        add('err',`${colName(c)} : ${rowLabel(id).toLowerCase()} (${val(id,c)}) dépasse l'effectif (A) (${val('A',c)}).`,[[id,c],['A',c]]);
+        add('err',`${colName(c)} : ${rowLabel(id).toLowerCase()} (${val(id,c)}) dépasse l'effectif (A) (${val('A',c)}).`,[[id,c],['A',c]],'col');
       }
     }
   });
   // 6. divisions
   let dsum=0; for(let i=0;i<6;i++) dsum+=data.div[i]==null?0:Number(data.div[i]);
   const dtot=data.div[6]==null?0:Number(data.div[6]);
-  if(dsum!==dtot) add('err',`Nombre de divisions : la somme des classes = ${dsum}, mais le total écrit = ${dtot}.`,[['div',6]]);
+  if(dsum!==dtot) add('err',`Nombre de divisions : la somme des classes = ${dsum}, mais le total écrit = ${dtot}.`,[['div',6]],'row');
   for(let i=0;i<6;i++){
     const d=data.div[i]==null?0:Number(data.div[i]);
     const eff=val('A',3*i+2);
-    if(eff>0&&d===0) add('err',`${CLASSES[i]} : ${eff} élèves mais 0 division.`,[['div',i]]);
+    if(eff>0&&d===0) add('err',`${CLASSES[i]} : ${eff} élèves mais 0 division.`,[['div',i]],'row');
     else if(eff===0&&d>0) add('warn',`${CLASSES[i]} : ${d} division(s) mais aucun élève.`,[['div',i]]);
     else if(d>0&&eff/d>100) add('warn',`${CLASSES[i]} : ${eff} élèves pour ${d} division(s), soit ${Math.round(eff/d)} par division. À confirmer.`,[['div',i],['A',3*i+2]]);
   }
@@ -217,36 +223,44 @@ if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS
 <!-- ===================== INTERFACE ===================== -->
 <script>
 const $=id=>document.getElementById(id);
-let data=emptyData(), doubtful={}, imgB64=null, imgType='image/jpeg', cellState={};
+let data=emptyData(), doubtful={}, imgB64=null, imgType='image/jpeg', cellState={}, view='all', visRows=null, visCols=null, checked=false;
 
 /* ---------- grille ---------- */
 function buildGrid(){
-  const t=$('grid'); let h='<thead><tr><th class="lab" rowspan="2">Rubrique</th>';
-  for(let g=0;g<7;g++) h+=`<th colspan="3" class="${g==6?'':'sep'}">${g<6?CLASSES[g]:'Total'}</th>`;
+  const t=$('grid');
+  const cols=visCols||[...Array(NCOL).keys()];
+  const groups=[];
+  for(let g=0;g<7;g++){const cs=cols.filter(c=>Math.floor(c/3)===g); if(cs.length) groups.push({g,cs});}
+  let h='<thead><tr><th class="lab" rowspan="2">Rubrique</th>';
+  groups.forEach(({g,cs})=>h+=`<th colspan="${cs.length}" class="sep">${g<6?CLASSES[g]:'Total'}</th>`);
   h+='</tr><tr>';
-  for(let g=0;g<7;g++) SUB.forEach((s,i)=>h+=`<th class="${i==2&&g<6?'sep':''}">${s==='G'?'G':s==='F'?'F':'T'}</th>`);
+  groups.forEach(({cs})=>cs.forEach((c,i)=>h+=`<th class="${i===cs.length-1?'sep':''}">${SUB[c%3]}</th>`));
   h+='</tr></thead><tbody>';
-  // divisions
-  h+='<tr class="grp"><td class="lab">Divisions</td>';
-  for(let g=0;g<7;g++){
-    h+=`<td colspan="3" class="${g<6?'sep':''}" data-k="div:${g}"><input inputmode="numeric" data-r="div" data-c="${g}"></td>`;
+  if(!visRows||visRows.includes('div')){
+    h+='<tr class="grp"><td class="lab">Divisions</td>';
+    groups.forEach(({g,cs})=>h+=`<td colspan="${cs.length}" class="sep" data-k="div:${g}"><input inputmode="numeric" data-r="div" data-c="${g}"></td>`);
+    h+='</tr>';
   }
-  h+='</tr>';
   ROWS.forEach(r=>{
+    if(visRows&&!visRows.includes(r.id)) return;
     h+=`<tr${r.kind!=='age'?' class="grp"':''}><td class="lab">${r.label}</td>`;
-    for(let c=0;c<NCOL;c++) h+=`<td class="${c%3==2&&c<18?'sep':''}" data-k="${r.id}:${c}"><input inputmode="numeric" data-r="${r.id}" data-c="${c}"></td>`;
+    groups.forEach(({cs})=>cs.forEach((c,i)=>h+=`<td class="${i===cs.length-1?'sep':''}" data-k="${r.id}:${c}"><input inputmode="numeric" data-r="${r.id}" data-c="${c}"></td>`));
     h+='</tr>';
   });
   t.innerHTML=h+'</tbody>';
-  t.addEventListener('input',e=>{
+}
+function bindGrid(){
+  $('grid').addEventListener('input',e=>{
     const i=e.target; if(!i.dataset.r) return;
     const v=i.value.trim()===''?null:parseInt(i.value,10);
     if(i.dataset.r==='div') data.div[+i.dataset.c]=isNaN(v)?null:v;
     else data.rows[i.dataset.r][+i.dataset.c]=isNaN(v)?null:v;
     delete doubtful[i.dataset.r+':'+i.dataset.c];
-    paintStates();
+    if(checked){analyse(); paintStates();}
+    updateButtons();
   });
 }
+
 function fillGrid(){
   document.querySelectorAll('#grid input').forEach(i=>{
     const v=i.dataset.r==='div'?data.div[+i.dataset.c]:data.rows[i.dataset.r][+i.dataset.c];
@@ -265,13 +279,53 @@ function paintStates(){
 
 /* ---------- vérification ---------- */
 let lastIssues=[];
-function run(){
-  const issues=check(data); lastIssues=issues;
-  cellState={};
-  issues.forEach(is=>is.cells.forEach(([r,c])=>{
+function analyse(){
+  lastIssues=check(data); cellState={};
+  lastIssues.forEach(is=>is.cells.forEach(([r,c])=>{
     const k=r+':'+c; if(is.level==='err') cellState[k]='err'; else if(!cellState[k]) cellState[k]='warn';
   }));
-  paintStates();
+}
+function viewSets(){
+  const rs=new Set(), cs=new Set();
+  lastIssues.filter(i=>i.level==='err').forEach(i=>{
+    if(i.axis==='row') i.cells.forEach(([r])=>rs.add(r));
+    if(i.axis==='col') i.cells.forEach(([r,c])=>cs.add(c));
+  });
+  return {rows:['div',...ROWS.map(r=>r.id)].filter(x=>rs.has(x)), cols:[...cs].sort((a,b)=>a-b)};
+}
+function updateButtons(){
+  const s=viewSets();
+  if(!checked){
+    $('vRows').textContent='Lignes avec incohérences'; $('vCols').textContent='Colonnes avec incohérences';
+    $('vRows').disabled=false; $('vCols').disabled=false;
+  } else {
+    $('vRows').textContent='Lignes avec incohérences ('+s.rows.length+')';
+    $('vCols').textContent='Colonnes avec incohérences ('+s.cols.length+')';
+    $('vRows').disabled=!s.rows.length; $('vCols').disabled=!s.cols.length;
+  }
+  $('vAll').style.display=view==='all'?'none':'';
+}
+function setView(mode,quiet){
+  analyse(); checked=true;
+  const s=viewSets();
+  view=mode; visRows=mode==='rows'?s.rows:null; visCols=mode==='cols'?s.cols:null;
+  if((mode==='rows'&&!s.rows.length)||(mode==='cols'&&!s.cols.length)){
+    view='all'; visRows=null; visCols=null;
+    $('viewInfo').textContent=mode==='rows'?'Aucune ligne avec incohérence.':'Aucune colonne avec incohérence.';
+  } else {
+    $('viewInfo').textContent=view==='rows'?'Affichage : seulement les lignes avec incohérences ('+visRows.length+'). Corrigez les cases puis touchez « Vérifier ».'
+      :view==='cols'?'Affichage : seulement les colonnes avec incohérences ('+visCols.length+'). Corrigez les cases puis touchez « Vérifier ».':'';
+  }
+  buildGrid(); fillGrid(); updateButtons();
+  if(!quiet) $('grid').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function resetView(){
+  view='all'; visRows=null; visCols=null; checked=false; lastIssues=[]; cellState={};
+  $('viewInfo').textContent=''; buildGrid(); fillGrid(); updateButtons();
+}
+function run(){
+  checked=true; analyse(); const issues=lastIssues;
+  if(view!=='all') setView(view,true); else {paintStates(); updateButtons();}
   const errs=issues.filter(i=>i.level==='err'), warns=issues.filter(i=>i.level==='warn');
   const nd=Object.keys(doubtful).length;
   let h=`<div class="card res ${errs.length?'bad':''}">`;
@@ -304,7 +358,7 @@ function renderHist(){
   const l=load();
   $('hist').innerHTML=l.length?l.map((s,i)=>`<div data-i="${i}"><span>${esc(s.name)}<br><small>${s.date}</small></span><span class="s ${s.errs?'bad':'ok'}">${s.errs?s.errs+' erreur(s)':'Correct'}</span></div>`).join(''):'<div class="msg">Aucune école enregistrée.</div>';
   document.querySelectorAll('#hist div[data-i]').forEach(d=>d.onclick=()=>{
-    const s=load()[+d.dataset.i]; data=s.data; $('school').value=s.name; doubtful={}; fillGrid(); run();
+    const s=load()[+d.dataset.i]; data=s.data; $('school').value=s.name; doubtful={}; resetView(); run();
   });
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -358,7 +412,7 @@ async function readAI(){
     if(Array.isArray(o.divisions)) for(let i=0;i<7;i++){const v=o.divisions[i]; d.div[i]=(v==null||v==='')?null:parseInt(v,10)}
     data=d; doubtful={}; (o.doubtful||[]).forEach(p=>{doubtful[p[0]+':'+p[1]]=1});
     if(o.school&&!$('school').value) $('school').value=o.school;
-    fillGrid(); $('readMsg').textContent='Lecture terminée. Les cases douteuses ont un contour violet. Vérifiez puis touchez « Vérifier ».';
+    resetView(); $('readMsg').textContent='Lecture terminée. Les cases douteuses ont un contour violet. Vérifiez puis touchez « Vérifier ».';
     run();
   }catch(e){ $('readMsg').textContent='Échec de la lecture : '+e.message+' (connexion ou clé ?)'; }
   $('readBtn').disabled=false;
@@ -392,11 +446,12 @@ function demo(){
 }
 
 /* ---------- init ---------- */
-buildGrid(); fillGrid(); renderHist();
+bindGrid(); resetView(); renderHist();
+$('vRows').onclick=()=>setView('rows'); $('vCols').onclick=()=>setView('cols'); $('vAll').onclick=()=>{setView('all');};
 $('cam').onchange=e=>onFile(e.target.files[0]); $('gal').onchange=e=>onFile(e.target.files[0]);
 $('readBtn').onclick=readAI; $('checkBtn').onclick=run; $('csvBtn').onclick=csv;
-$('newBtn').onclick=()=>{data=emptyData();doubtful={};cellState={};$('school').value='';$('result').innerHTML='';$('preview').style.display='none';imgB64=null;$('readBtn').disabled=true;fillGrid();};
-$('demoBtn').onclick=()=>{data=demo();doubtful={};$('school').value='École fictive (exemple)';fillGrid();run();};
+$('newBtn').onclick=()=>{data=emptyData();doubtful={};cellState={};$('school').value='';$('result').innerHTML='';$('preview').style.display='none';imgB64=null;$('readBtn').disabled=true;resetView();};
+$('demoBtn').onclick=()=>{data=demo();doubtful={};$('school').value='École fictive (exemple)';resetView();run();};
 $('clearBtn').onclick=()=>{if(confirm('Vider la liste des écoles ?')){localStorage.removeItem(KEY);renderHist();}};
 $('saveKey').onclick=()=>{localStorage.setItem('effectifs_key',$('apikey').value.trim());$('apikey').value='';alert('Clé enregistrée sur ce téléphone.');};
 </script>

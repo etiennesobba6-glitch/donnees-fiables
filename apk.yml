@@ -17,19 +17,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Préparer le projet Android
-        run: |
-          mkdir -p www
-          cp index.html www/index.html
-          npm install
-          npx cap add android
-          sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\n    <application|' android/app/src/main/AndroidManifest.xml
-          npx cap sync android
+      - name: Copier la page
+        run: mkdir -p www && cp index.html www/index.html
+      - name: Installer
+        run: npm install
+      - name: Ajouter Android
+        run: npx cap add android
+      - name: Permission camera
+        run: sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\n    <application|' android/app/src/main/AndroidManifest.xml
+      - name: Synchroniser
+        run: npx cap sync android
       - name: Construire l'APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - name: Renommer
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Donnees-fiables.apk
       - uses: actions/upload-artifact@v4

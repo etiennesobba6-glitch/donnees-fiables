@@ -63,6 +63,12 @@ details summary{cursor:pointer;font-weight:600}
   <img id="preview" alt="">
   <button class="big" id="readBtn" style="margin-top:8px" disabled>🤖 Lire la photo avec l'IA</button>
   <div class="msg" id="readMsg">Prenez la page entière, bien droite et bien éclairée.</div>
+  <details style="margin-top:10px">
+    <summary>📋 Coller une lecture (sans clé API)</summary>
+    <p class="msg">Collez ici le texte transcrit (une ligne par rubrique, ex. <code>A: 43 41 84 ...</code>). « . » = case vide, « 7? » = chiffre douteux.</p>
+    <textarea id="pasteBox" rows="8" style="width:100%;font-family:monospace;font-size:12px;border:1px solid var(--line);border-radius:8px;padding:8px" placeholder="div: 2 1 1 1 1 1 7&#10;A: 43 41 84 44 61 105 ..."></textarea>
+    <button class="big" id="pasteBtn" style="margin-top:6px">Charger dans la grille</button>
+  </details>
 </div>
 
 <div class="card">
@@ -217,7 +223,32 @@ function check(data){
   });
   return issues;
 }
-if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS};
+
+/* Lecture collée : une ligne par rubrique, "ID: 21 valeurs". "." = case vide, "7?" = chiffre douteux. div = 7 valeurs. */
+function parseReading(txt){
+  const d=emptyData(), dbt={}, warns=[]; let n=0;
+  const tok=s=>{
+    if(/^[.\-_]+$/.test(s)) return [null,false];
+    const q=/\?$/.test(s), b=s.replace(/\?$/,'');
+    return /^\d+$/.test(b)?[parseInt(b,10),q]:[null,true];
+  };
+  String(txt).split(/\r?\n/).forEach(line=>{
+    const m=line.trim().match(/^([A-Za-z]\w*)\s*[:=]\s*(.*)$/); if(!m) return;
+    let id=m[1]; id=/^a\d+$/i.test(id)?id.toLowerCase():id.toUpperCase();
+    const vals=m[2].split(/[\s,;|]+/).filter(x=>x!=='');
+    if(id==='DIV'){
+      if(vals.length!==7) warns.push('divisions : '+vals.length+' valeurs au lieu de 7');
+      vals.slice(0,7).forEach((s,i)=>{const [v,q]=tok(s); d.div[i]=v; if(q) dbt['div:'+i]=1;});
+      n++;
+    } else if(d.rows[id]){
+      if(vals.length!==NCOL) warns.push(rowLabel(id)+' : '+vals.length+' valeurs au lieu de '+NCOL);
+      vals.slice(0,NCOL).forEach((s,i)=>{const [v,q]=tok(s); d.rows[id][i]=v; if(q) dbt[id+':'+i]=1;});
+      n++;
+    }
+  });
+  return {data:d, doubtful:dbt, warns, count:n};
+}
+if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading};
 </script>
 
 <!-- ===================== INTERFACE ===================== -->
@@ -449,6 +480,13 @@ function demo(){
 bindGrid(); resetView(); renderHist();
 $('vRows').onclick=()=>setView('rows'); $('vCols').onclick=()=>setView('cols'); $('vAll').onclick=()=>{setView('all');};
 $('cam').onchange=e=>onFile(e.target.files[0]); $('gal').onchange=e=>onFile(e.target.files[0]);
+$('pasteBtn').onclick=()=>{
+  const r=parseReading($('pasteBox').value);
+  if(!r.count){alert('Aucune ligne reconnue. Chaque ligne doit commencer par un identifiant, par exemple « A: ... ».');return;}
+  data=r.data; doubtful=r.doubtful; resetView();
+  $('readMsg').textContent=r.count+' ligne(s) chargée(s).'+(r.warns.length?' Attention : '+r.warns.join(' ; ')+'.':'');
+  run();
+};
 $('readBtn').onclick=readAI; $('checkBtn').onclick=run; $('csvBtn').onclick=csv;
 $('newBtn').onclick=()=>{data=emptyData();doubtful={};cellState={};$('school').value='';$('result').innerHTML='';$('preview').style.display='none';imgB64=null;$('readBtn').disabled=true;resetView();};
 $('demoBtn').onclick=()=>{data=demo();doubtful={};$('school').value='École fictive (exemple)';resetView();run();};

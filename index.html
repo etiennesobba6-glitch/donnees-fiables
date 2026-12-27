@@ -46,6 +46,8 @@ ul.issues li{margin:6px 0}
 #preview{max-width:100%;max-height:220px;border-radius:8px;display:none;margin-top:8px}
 .msg{font-size:13px;color:#555;margin:6px 0}
 details summary{cursor:pointer;font-weight:600}
+table.synth td,table.synth th{padding:4px 6px;white-space:nowrap}
+table.synth td.lab{min-width:150px;max-width:150px;white-space:normal}
 </style>
 </head>
 <body>
@@ -54,6 +56,7 @@ details summary{cursor:pointer;font-weight:600}
 
 <div class="card">
   <input type="text" id="school" placeholder="Nom de l'école (ex. EP Guider A)">
+  <select id="cat" style="width:100%;margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff"></select>
   <div class="row" style="margin-top:8px">
     <label class="btn" for="cam">📷 Photographier</label>
     <label class="btn sec" for="gal">🖼️ Choisir une image</label>
@@ -101,6 +104,18 @@ details summary{cursor:pointer;font-weight:600}
     <button class="sec" id="csvBtn">Exporter en CSV (Excel)</button>
     <button class="sec" id="clearBtn">Vider la liste</button>
   </div>
+</div>
+
+
+<div class="card" id="synthCard">
+  <strong>Tableaux de synthèse</strong>
+  <p class="msg">Seules les écoles enregistrées <b>sans erreur</b> sont comptées. Les tableaux suivent la présentation de l'annuaire statistique.</p>
+  <div class="row">
+    <button class="sec" id="t4Btn">Tableau 4 : par cours</button>
+    <button class="sec" id="t5Btn">Tableau 5 : par âge</button>
+  </div>
+  <div id="synthInfo" class="msg"></div>
+  <div id="synthOut"></div>
 </div>
 
 <div class="card">
@@ -248,7 +263,86 @@ function parseReading(txt){
   });
   return {data:d, doubtful:dbt, warns, count:n};
 }
-if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading};
+
+/* ===== Synthèse : tableau 4 (par cours) et tableau 5 (par âge), comme dans l'annuaire statistique ===== */
+const CATS=[
+  {id:'EPB',  group:'1-Public',   label:'Écoles primaires publiques bilingues', short:'Publique bilingue', tot:'Total EPB'},
+  {id:'EPF',  group:'1-Public',   label:'Écoles primaires publiques francophones', short:'Publique francophone', tot:'Total EPF'},
+  {id:'EPC',  group:'2-Privé',    label:'Écoles primaires privées catholiques', short:'Privée catholique', tot:'Total catholiques'},
+  {id:'EPP',  group:'2-Privé',    label:'Écoles primaires privées protestantes', short:'Privée protestante', tot:'Total protestantes'},
+  {id:'EPI',  group:'2-Privé',    label:'Écoles primaires privées islamiques', short:'Privée islamique', tot:'Total islamiques'},
+  {id:'EPL',  group:'2-Privé',    label:'Écoles primaires privées laïques', short:'Privée laïque', tot:'Total laïques'},
+  {id:'EPAR', group:'3-Informel', label:'Écoles des parents', short:'École des parents', tot:'Total EPAR'},
+  {id:'CAF',  group:'3-Informel', label:"Centres d'alphabétisation formels (CAF)", short:'CAF', tot:'Total CAF'},
+  {id:'CEB',  group:'3-Informel', label:"Centres d'éducation de base non formels (CEBNF)", short:'CEBNF', tot:'Total CEBNF'}
+];
+const GROUPS=[
+  {id:'1-Public',   tot:'1-TOTAL : EP Public (EPB+EPF)'},
+  {id:'2-Privé',    tot:'2-TOTAL : EP Privée'},
+  {id:'3-Informel', tot:'3-TOTAL : EP Informelle (EPAR+CAF+CEBNF)'}
+];
+const AGECOLS=['5','6','7','8','9','10','11','11+'];
+function catOf(id){return CATS.find(c=>c.id===id)||CATS[1];}
+function bucketOfAgeRow(i){ return i<=2?0 : i<=8?i-2 : 7; } // a0,a1,a2 -> "5" ; a3..a8 -> 6..11 ; a9.. -> "11+"
+function schoolRow4(data){
+  const v=k=>{const x=data.rows.A[k];return x==null||isNaN(x)?0:Number(x)};
+  const out=[]; let tg=0,tf=0;
+  for(let c=0;c<6;c++){const g=v(3*c),f=v(3*c+1); out.push(g,f,g+f); tg+=g; tf+=f;}
+  out.push(tg,tf,tg+tf); return out;
+}
+function schoolRow5(data){
+  const gm=new Array(8).fill(0), fm=new Array(8).fill(0); let moved=0;
+  AGEIDS.forEach((id,i)=>{
+    const b=bucketOfAgeRow(i); let g=0,f=0;
+    for(let c=0;c<6;c++){const a=data.rows[id][3*c],d=data.rows[id][3*c+1]; g+=(a==null||isNaN(a))?0:Number(a); f+=(d==null||isNaN(d))?0:Number(d);}
+    gm[b]+=g; fm[b]+=f; if(i<2) moved+=g+f;
+  });
+  const tg=gm.reduce((a,b)=>a+b,0), tf=fm.reduce((a,b)=>a+b,0);
+  return {vals:[...gm,tg,...fm,tf,tg+tf], moved};
+}
+function addVec(a,b){return a.map((x,i)=>x+(b[i]||0));}
+function summarize(records,kind){
+  const valid=records.filter(r=>r.errs===0), excluded=records.filter(r=>r.errs!==0);
+  const n=kind===4?21:19; let moved=[];
+  const groups=GROUPS.map(g=>{
+    const cats=CATS.filter(c=>c.group===g.id).map(c=>{
+      const rows=valid.filter(r=>(r.cat||'EPF')===c.id).sort((a,b)=>a.name.localeCompare(b.name,'fr'))
+        .map(r=>{let vals; if(kind===4) vals=schoolRow4(r.data); else {const s=schoolRow5(r.data); vals=s.vals; if(s.moved) moved.push(r.name+' ('+s.moved+')');} return {name:r.name,vals};});
+      const total=rows.reduce((acc,r)=>addVec(acc,r.vals),new Array(n).fill(0));
+      return {cat:c,rows,total};
+    });
+    const total=cats.reduce((acc,c)=>addVec(acc,c.total),new Array(n).fill(0));
+    return {group:g,cats,total};
+  });
+  const grand=groups.reduce((acc,g)=>addVec(acc,g.total),new Array(n).fill(0));
+  return {kind,groups,grand,included:valid.length,excluded:excluded.map(r=>r.name),moved};
+}
+function headerRows(kind){
+  if(kind===4){
+    const h1=['NOMS DES ÉCOLES'], h2=[''];
+    ['SIL','CP','CEI','CEII','CMI','CMII','TOTAL'].forEach(c=>{h1.push(c,'','');h2.push('G','F','T');});
+    return [h1,h2];
+  }
+  const h1=['NOMS DES ÉCOLES','GARÇONS','','','','','','','','','FILLES','','','','','','','','','TOTAL 1+2'];
+  const h2=['',...AGECOLS,'TOTAL 1',...AGECOLS,'TOTAL 2',''];
+  return [h1,h2];
+}
+/* liste plate de lignes (texte) dans le même ordre que le classeur : titre, écoles, total de catégorie... */
+function flatten(sum){
+  const L=[]; // {type:'title'|'school'|'total'|'grand', label, vals}
+  sum.groups.forEach(g=>{
+    g.cats.forEach(c=>{
+      if(!c.rows.length) return;
+      L.push({type:'title',label:c.cat.label.toUpperCase()});
+      c.rows.forEach(r=>L.push({type:'school',label:r.name,vals:r.vals}));
+      L.push({type:'total',label:c.cat.tot,vals:c.total});
+    });
+    if(g.cats.some(c=>c.rows.length)) L.push({type:'total',label:g.group.tot,vals:g.total});
+  });
+  L.push({type:'grand',label:'TOTAL GÉNÉRAL (1+2+3)',vals:sum.grand});
+  return L;
+}
+if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading,summarize,flatten,headerRows,CATS,schoolRow4,schoolRow5};
 </script>
 
 <!-- ===================== INTERFACE ===================== -->
@@ -380,16 +474,16 @@ function saveSchool(){
   const name=$('school').value.trim()||'École sans nom';
   const errs=lastIssues.filter(i=>i.level==='err'), warns=lastIssues.filter(i=>i.level==='warn');
   const list=load().filter(s=>s.name!==name);
-  list.unshift({name,date:new Date().toLocaleString('fr-FR'),errs:errs.length,warns:warns.length,
+  list.unshift({name,cat:$('cat').value,date:new Date().toLocaleString('fr-FR'),errs:errs.length,warns:warns.length,
     msgs:errs.map(e=>e.msg).concat(warns.map(w=>'(à voir) '+w.msg)),data});
   try{localStorage.setItem(KEY,JSON.stringify(list));}catch(e){alert('Stockage plein.');}
   renderHist();
 }
 function renderHist(){
   const l=load();
-  $('hist').innerHTML=l.length?l.map((s,i)=>`<div data-i="${i}"><span>${esc(s.name)}<br><small>${s.date}</small></span><span class="s ${s.errs?'bad':'ok'}">${s.errs?s.errs+' erreur(s)':'Correct'}</span></div>`).join(''):'<div class="msg">Aucune école enregistrée.</div>';
+  $('hist').innerHTML=l.length?l.map((s,i)=>`<div data-i="${i}"><span>${esc(s.name)}<br><small>${s.date} · ${catOf(s.cat||'EPF').short}</small></span><span class="s ${s.errs?'bad':'ok'}">${s.errs?s.errs+' erreur(s)':'Correct'}</span></div>`).join(''):'<div class="msg">Aucune école enregistrée.</div>';
   document.querySelectorAll('#hist div[data-i]').forEach(d=>d.onclick=()=>{
-    const s=load()[+d.dataset.i]; data=s.data; $('school').value=s.name; doubtful={}; resetView(); run();
+    const s=load()[+d.dataset.i]; data=s.data; $('school').value=s.name; $('cat').value=s.cat||'EPF'; doubtful={}; resetView(); run();
   });
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -397,27 +491,77 @@ function showCsvText(t){
   $('result').innerHTML='<div class="card"><strong>Fichier CSV</strong><p class="msg">Touchez dans la zone, « Tout sélectionner », puis « Copier ». Collez ensuite dans Excel, WhatsApp ou un e-mail.</p><textarea id="csvBox" rows="10" style="width:100%;font-family:monospace;font-size:11px"></textarea></div>';
   $('csvBox').value=t; $('result').scrollIntoView({behavior:'smooth'});
 }
-async function csv(){
-  const l=load();
-  if(!l.length){alert('Aucune école enregistrée. Touchez d\'abord « Enregistrer le résultat de cette école ».');return;}
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  let out='\ufeffÉcole;Date;Erreurs;À voir;Détail\n';
-  l.forEach(s=>out+=[q(s.name),q(s.date),s.errs,s.warns,q(s.msgs.join(' | '))].join(';')+'\n');
+async function exportFile(name,text,mime,title){
   const cap=window.Capacitor, P=cap&&cap.Plugins;
   const native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
   if(native){
     try{
       if(!(P&&P.Filesystem&&P.Share)) throw new Error('plugins absents');
-      const f=await P.Filesystem.writeFile({path:'controle-effectifs.csv',data:out,directory:'CACHE',encoding:'utf8'});
-      await P.Share.share({title:'Contrôle des effectifs',text:'Résultats du contrôle des effectifs',url:f.uri,dialogTitle:'Enregistrer ou envoyer le fichier'});
+      const f=await P.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});
+      await P.Share.share({title:title,text:title,url:f.uri,dialogTitle:'Enregistrer ou envoyer le fichier'});
     }catch(e){
-      if(!/cancel/i.test(String(e&&e.message||e))) showCsvText(out);
+      if(!/cancel/i.test(String(e&&e.message||e))) showCsvText(text);
     }
     return;
   }
   try{
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out],{type:'text/csv'})); a.download='controle-effectifs.csv'; a.click();
-  }catch(e){ showCsvText(out); }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; a.click();
+  }catch(e){ showCsvText(text); }
+}
+async function csv(){
+  const l=load();
+  if(!l.length){alert('Aucune école enregistrée. Touchez d\'abord « Enregistrer le résultat de cette école ».');return;}
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  let out='\ufeffÉcole;Catégorie;Date;Erreurs;À voir;Détail\n';
+  l.forEach(s=>out+=[q(s.name),q(catOf(s.cat||'EPF').short),q(s.date),s.errs,s.warns,q(s.msgs.join(' | '))].join(';')+'\n');
+  await exportFile('controle-effectifs.csv',out,'text/csv','Contrôle des effectifs');
+}
+
+/* ---------- tableaux de synthèse ---------- */
+let lastSum=null;
+function fmt(v){return v===0?'0':String(v);}
+function renderSynth(kind){
+  const sum=summarize(load(),kind); lastSum=sum;
+  $('synthInfo').innerHTML='<b>'+sum.included+'</b> école(s) comptée(s).'
+    +(sum.excluded.length?' <span class="bad">Non comptées (erreurs) : '+sum.excluded.map(esc).join(', ')+'.</span>':'')
+    +(sum.moved.length?'<br><span class="wr">Élèves de moins de 5 ans comptés dans la colonne « 5 » : '+sum.moved.map(esc).join(', ')+'.</span>':'');
+  if(!sum.included){ $('synthOut').innerHTML='<div class="msg">Aucune école validée pour le moment.</div>'; return; }
+  const hr=headerRows(kind), L=flatten(sum), nc=hr[0].length;
+  let t='<div class="tablewrap" style="margin-top:8px;max-height:60vh"><table class="synth"><thead>';
+  if(kind===4){
+    t+='<tr><th class="lab" rowspan="2">Écoles</th>'+['SIL','CP','CEI','CEII','CMI','CMII','TOTAL'].map(c=>`<th colspan="3">${c}</th>`).join('')+'</tr>';
+    t+='<tr>'+Array(7).fill('<th>G</th><th>F</th><th>T</th>').join('')+'</tr>';
+  } else {
+    t+='<tr><th class="lab" rowspan="2">Écoles</th><th colspan="9">GARÇONS</th><th colspan="9">FILLES</th><th rowspan="2">TOTAL<br>1+2</th></tr>';
+    t+='<tr>'+AGECOLS.map(a=>`<th>${a}</th>`).join('')+'<th>T1</th>'+AGECOLS.map(a=>`<th>${a}</th>`).join('')+'<th>T2</th></tr>';
+  }
+  t+='</thead><tbody>';
+  L.forEach(r=>{
+    if(r.type==='title'){ t+=`<tr class="grp"><td class="lab" colspan="${nc}" style="max-width:none">${esc(r.label)}</td></tr>`; return; }
+    const bold=r.type!=='school'?' style="font-weight:700;background:#eef1f8"':'';
+    t+=`<tr${bold}><td class="lab"${bold}>${esc(r.label)}</td>`+r.vals.map(v=>`<td style="padding:4px 6px">${fmt(v)}</td>`).join('')+'</tr>';
+  });
+  t+='</tbody></table></div>';
+  t+='<div class="row" style="margin-top:8px"><button class="sec" id="copyT">Copier (pour Excel)</button><button class="sec" id="csvT">Exporter CSV</button></div>';
+  $('synthOut').innerHTML=t;
+  $('copyT').onclick=()=>copySynth(); $('csvT').onclick=()=>exportSynth();
+}
+function synthLines(sum){
+  const rows=[...headerRows(sum.kind)];
+  flatten(sum).forEach(r=>{ if(r.type==='title') rows.push([r.label]); else rows.push([r.label,...r.vals]); });
+  return rows;
+}
+async function copySynth(){
+  if(!lastSum) return;
+  const text=synthLines(lastSum).map(r=>r.join('\t')).join('\n');
+  try{ await navigator.clipboard.writeText(text); alert('Copié. Collez dans Excel à la cellule voulue.'); }
+  catch(e){ showCsvText(text); }
+}
+async function exportSynth(){
+  if(!lastSum) return;
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const text='\ufeff'+synthLines(lastSum).map(r=>r.map((c,i)=>i===0?q(c):c).join(';')).join('\n')+'\n';
+  await exportFile(lastSum.kind===4?'tableau4-effectifs-par-cours.csv':'tableau5-effectifs-par-age.csv',text,'text/csv','Tableau de synthèse');
 }
 
 /* ---------- photo + IA ---------- */
@@ -507,6 +651,8 @@ $('pasteBtn').onclick=()=>{
   $('readMsg').textContent=r.count+' ligne(s) chargée(s).'+(r.warns.length?' Attention : '+r.warns.join(' ; ')+'.':'');
   run();
 };
+$('cat').innerHTML=CATS.map(c=>`<option value="${c.id}"${c.id==='EPF'?' selected':''}>${c.short}</option>`).join('');
+$('t4Btn').onclick=()=>renderSynth(4); $('t5Btn').onclick=()=>renderSynth(5);
 $('readBtn').onclick=readAI; $('checkBtn').onclick=run; $('csvBtn').onclick=csv;
 $('newBtn').onclick=()=>{data=emptyData();doubtful={};cellState={};$('school').value='';$('result').innerHTML='';$('preview').style.display='none';imgB64=null;$('readBtn').disabled=true;resetView();};
 $('demoBtn').onclick=()=>{data=demo();doubtful={};$('school').value='École fictive (exemple)';resetView();run();};

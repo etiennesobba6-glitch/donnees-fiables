@@ -393,11 +393,31 @@ function renderHist(){
   });
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function csv(){
-  const l=load(); const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+function showCsvText(t){
+  $('result').innerHTML='<div class="card"><strong>Fichier CSV</strong><p class="msg">Touchez dans la zone, « Tout sélectionner », puis « Copier ». Collez ensuite dans Excel, WhatsApp ou un e-mail.</p><textarea id="csvBox" rows="10" style="width:100%;font-family:monospace;font-size:11px"></textarea></div>';
+  $('csvBox').value=t; $('result').scrollIntoView({behavior:'smooth'});
+}
+async function csv(){
+  const l=load();
+  if(!l.length){alert('Aucune école enregistrée. Touchez d\'abord « Enregistrer le résultat de cette école ».');return;}
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   let out='\ufeffÉcole;Date;Erreurs;À voir;Détail\n';
   l.forEach(s=>out+=[q(s.name),q(s.date),s.errs,s.warns,q(s.msgs.join(' | '))].join(';')+'\n');
-  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out],{type:'text/csv'})); a.download='controle-effectifs.csv'; a.click();
+  const cap=window.Capacitor, P=cap&&cap.Plugins;
+  const native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
+  if(native){
+    try{
+      if(!(P&&P.Filesystem&&P.Share)) throw new Error('plugins absents');
+      const f=await P.Filesystem.writeFile({path:'controle-effectifs.csv',data:out,directory:'CACHE',encoding:'utf8'});
+      await P.Share.share({title:'Contrôle des effectifs',text:'Résultats du contrôle des effectifs',url:f.uri,dialogTitle:'Enregistrer ou envoyer le fichier'});
+    }catch(e){
+      if(!/cancel/i.test(String(e&&e.message||e))) showCsvText(out);
+    }
+    return;
+  }
+  try{
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out],{type:'text/csv'})); a.download='controle-effectifs.csv'; a.click();
+  }catch(e){ showCsvText(out); }
 }
 
 /* ---------- photo + IA ---------- */

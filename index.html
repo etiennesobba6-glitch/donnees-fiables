@@ -101,7 +101,7 @@ table.synth td.lab{min-width:150px;max-width:150px;white-space:normal}
   <strong>Écoles contrôlées</strong>
   <div class="hist" id="hist"></div>
   <div class="row" style="margin-top:8px">
-    <button class="sec" id="csvBtn">Exporter en CSV (Excel)</button>
+    <button class="sec" id="csvBtn">Exporter en Excel (.xlsx)</button>
     <button class="sec" id="clearBtn">Vider la liste</button>
   </div>
 </div>
@@ -342,7 +342,91 @@ function flatten(sum){
   L.push({type:'grand',label:'TOTAL GÉNÉRAL (1+2+3)',vals:sum.grand});
   return L;
 }
-if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading,summarize,flatten,headerRows,CATS,schoolRow4,schoolRow5};
+
+/* ===== Écriture d'un vrai fichier .xlsx (sans bibliothèque) ===== */
+const CRC_T=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipStore(files){ // files: [{name, data:Uint8Array}]
+  const enc=new TextEncoder(), parts=[], central=[]; let off=0;
+  const u16=n=>[n&255,(n>>>8)&255], u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+  files.forEach(f=>{
+    const nm=enc.encode(f.name), crc=crc32(f.data), sz=f.data.length;
+    const lh=Uint8Array.from([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(sz),...u32(sz),...u16(nm.length),...u16(0)]);
+    parts.push(lh,nm,f.data);
+    central.push(Uint8Array.from([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(sz),...u32(sz),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
+    off+=lh.length+nm.length+sz;
+  });
+  let csz=0; central.forEach(c=>csz+=c.length);
+  const end=Uint8Array.from([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(csz),...u32(off),...u16(0)]);
+  const all=[...parts,...central,end]; let tot=0; all.forEach(a=>tot+=a.length);
+  const out=new Uint8Array(tot); let p=0; all.forEach(a=>{out.set(a,p);p+=a.length;}); return out;
+}
+function xmlEsc(s){return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function colLetter(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
+/* cells: tableau de lignes ; chaque case = valeur ou {v,s} ; s = style 0..6 ; merges : ["A1:D1",...] ; widths : [largeur de A, B...] */
+function buildXlsx(rows,merges,widths,sheetName){
+  const enc=new TextEncoder();
+  let sd='';
+  rows.forEach((row,r)=>{
+    sd+='<row r="'+(r+1)+'">';
+    row.forEach((cell,c)=>{
+      if(cell===null||cell===undefined||cell==='') {return;}
+      const o=(typeof cell==='object')?cell:{v:cell,s:0}; if(o.v===null||o.v===undefined||o.v==='') { if(o.s) sd+='<c r="'+colLetter(c)+(r+1)+'" s="'+o.s+'"/>'; return; }
+      const ref=colLetter(c)+(r+1), s=o.s?' s="'+o.s+'"':'';
+      if(typeof o.v==='number') sd+='<c r="'+ref+'"'+s+'><v>'+o.v+'</v></c>';
+      else sd+='<c r="'+ref+'"'+s+' t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(o.v)+'</t></is></c>';
+    });
+    sd+='</row>';
+  });
+  const cols=widths&&widths.length?'<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>':'';
+  const mg=merges&&merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>':'';
+  const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+cols+'<sheetData>'+sd+'</sheetData>'+mg+'</worksheet>';
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+   +'<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+   +'<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>'
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>'
+   +'<fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/><bgColor indexed="64"/></patternFill></fill></fills>'
+   +'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>'
+   +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+   +'<cellXfs count="7">'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+   +'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+   +'<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+   +'<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+   +'<xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
+   +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const wb='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xmlEsc((sheetName||'Feuille1').slice(0,31))+'" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  const wbr='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  return zipStore([
+    {name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(rels)},
+    {name:'xl/workbook.xml',data:enc.encode(wb)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(wbr)},
+    {name:'xl/styles.xml',data:enc.encode(styles)},{name:'xl/worksheets/sheet1.xml',data:enc.encode(sheet)}]);
+}
+/* feuille du tableau 4 ou 5, présentée comme dans l'annuaire statistique */
+function synthSheet(sum){
+  const kind=sum.kind, nc=kind===4?22:20, hr=headerRows(kind), rows=[], merges=[];
+  const title=kind===4?'TABLEAU N°4 : EFFECTIF DES ELEVES PAR COURS ET PAR SEXE':'TABLEAU N°5 : EFFECTIF DES ELEVES PAR AGE ET SEXE';
+  rows.push([{v:title,s:1}]); rows.push([]);
+  hr.forEach(r=>rows.push(r.map(v=>({v:v,s:2}))));
+  merges.push('A1:'+colLetter(nc-1)+'1','A3:A4');
+  if(kind===4){ for(let g=0;g<7;g++) merges.push(colLetter(1+3*g)+'3:'+colLetter(3+3*g)+'3'); }
+  else { merges.push('B3:J3','K3:S3','T3:T4'); }
+  let r=5;
+  flatten(sum).forEach(x=>{
+    if(x.type==='title'){ const row=[{v:x.label,s:3}]; for(let c=1;c<nc;c++) row.push({v:'',s:3}); rows.push(row); merges.push('A'+r+':'+colLetter(nc-1)+r); }
+    else if(x.type==='school'){ rows.push([{v:x.label,s:6},...x.vals.map(v=>({v:v,s:5}))]); }
+    else { rows.push([{v:x.label,s:4},...x.vals.map(v=>({v:v,s:4}))]); }
+    r++;
+  });
+  const widths=[42]; for(let c=1;c<nc;c++) widths.push(kind===4?6:7);
+  return {rows,merges,widths,name:kind===4?'Tableau 4':'Tableau 5'};
+}
+if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading,summarize,flatten,headerRows,CATS,schoolRow4,schoolRow5,buildXlsx,synthSheet,zipStore};
 </script>
 
 <!-- ===================== INTERFACE ===================== -->
@@ -491,30 +575,35 @@ function showCsvText(t){
   $('result').innerHTML='<div class="card"><strong>Fichier CSV</strong><p class="msg">Touchez dans la zone, « Tout sélectionner », puis « Copier ». Collez ensuite dans Excel, WhatsApp ou un e-mail.</p><textarea id="csvBox" rows="10" style="width:100%;font-family:monospace;font-size:11px"></textarea></div>';
   $('csvBox').value=t; $('result').scrollIntoView({behavior:'smooth'});
 }
-async function exportFile(name,text,mime,title){
+function bytesToB64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s);}
+async function exportFile(name,payload,mime,title,fallbackText){
+  const bin=(typeof payload!=='string');
   const cap=window.Capacitor, P=cap&&cap.Plugins;
   const native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
   if(native){
     try{
       if(!(P&&P.Filesystem&&P.Share)) throw new Error('plugins absents');
-      const f=await P.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});
+      const opt=bin?{path:name,data:bytesToB64(payload),directory:'CACHE'}:{path:name,data:payload,directory:'CACHE',encoding:'utf8'};
+      const f=await P.Filesystem.writeFile(opt);
       await P.Share.share({title:title,text:title,url:f.uri,dialogTitle:'Enregistrer ou envoyer le fichier'});
     }catch(e){
-      if(!/cancel/i.test(String(e&&e.message||e))) showCsvText(text);
+      if(!/cancel/i.test(String(e&&e.message||e))) showCsvText(bin?(fallbackText||''):payload);
     }
     return;
   }
   try{
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; a.click();
-  }catch(e){ showCsvText(text); }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([payload],{type:mime})); a.download=name; a.click();
+  }catch(e){ showCsvText(bin?(fallbackText||''):payload); }
 }
 async function csv(){
   const l=load();
   if(!l.length){alert('Aucune école enregistrée. Touchez d\'abord « Enregistrer le résultat de cette école ».');return;}
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  let out='\ufeffÉcole;Catégorie;Date;Erreurs;À voir;Détail\n';
-  l.forEach(s=>out+=[q(s.name),q(catOf(s.cat||'EPF').short),q(s.date),s.errs,s.warns,q(s.msgs.join(' | '))].join(';')+'\n');
-  await exportFile('controle-effectifs.csv',out,'text/csv','Contrôle des effectifs');
+  const head=['École','Catégorie','Date','Erreurs','À voir','Détail'].map(v=>({v:v,s:2}));
+  const rows=[head];
+  l.forEach(s=>rows.push([{v:s.name,s:6},{v:catOf(s.cat||'EPF').short,s:6},{v:s.date,s:6},{v:s.errs,s:5},{v:s.warns,s:5},{v:s.msgs.join(' | '),s:6}]));
+  const bytes=buildXlsx(rows,[],[34,22,20,9,9,90],'Écoles contrôlées');
+  const text=['École','Catégorie','Date','Erreurs','À voir','Détail'].join('\t')+'\n'+l.map(s=>[s.name,catOf(s.cat||'EPF').short,s.date,s.errs,s.warns,s.msgs.join(' | ')].join('\t')).join('\n');
+  await exportFile('controle-effectifs.xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Contrôle des effectifs',text);
 }
 
 /* ---------- tableaux de synthèse ---------- */
@@ -542,7 +631,7 @@ function renderSynth(kind){
     t+=`<tr${bold}><td class="lab"${bold}>${esc(r.label)}</td>`+r.vals.map(v=>`<td style="padding:4px 6px">${fmt(v)}</td>`).join('')+'</tr>';
   });
   t+='</tbody></table></div>';
-  t+='<div class="row" style="margin-top:8px"><button class="sec" id="copyT">Copier (pour Excel)</button><button class="sec" id="csvT">Exporter CSV</button></div>';
+  t+='<div class="row" style="margin-top:8px"><button class="sec" id="copyT">Copier (pour Excel)</button><button class="sec" id="csvT">Exporter Excel (.xlsx)</button></div>';
   $('synthOut').innerHTML=t;
   $('copyT').onclick=()=>copySynth(); $('csvT').onclick=()=>exportSynth();
 }
@@ -559,9 +648,9 @@ async function copySynth(){
 }
 async function exportSynth(){
   if(!lastSum) return;
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  const text='\ufeff'+synthLines(lastSum).map(r=>r.map((c,i)=>i===0?q(c):c).join(';')).join('\n')+'\n';
-  await exportFile(lastSum.kind===4?'tableau4-effectifs-par-cours.csv':'tableau5-effectifs-par-age.csv',text,'text/csv','Tableau de synthèse');
+  const sh=synthSheet(lastSum), bytes=buildXlsx(sh.rows,sh.merges,sh.widths,sh.name);
+  const text=synthLines(lastSum).map(r=>r.join('\t')).join('\n');
+  await exportFile(lastSum.kind===4?'tableau4-effectifs-par-cours.xlsx':'tableau5-effectifs-par-age.xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Tableau de synthèse',text);
 }
 
 /* ---------- photo + IA ---------- */

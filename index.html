@@ -155,15 +155,15 @@ details.card>summary{cursor:pointer;padding:2px 0}
 <div id="pageC" hidden>
 <header><h1>Compilation des données</h1><small>Formulaires remplis par les directeurs · Tableaux 1 à 5</small><button class="sec back" onclick="goHome()">← Accueil</button></header>
 <main>
+<div class="card" id="cPasteCard">
+  <strong>📋 Coller une lecture</strong>
+  <textarea id="cPaste" rows="5" style="width:100%;font:12px monospace;margin-top:6px" placeholder="Collez ici la lecture du formulaire (nom: ..., zone: ..., t4: ...)"></textarea>
+  <button class="big" id="cPasteBtn" style="margin-top:6px">⬇️ Charger cette lecture</button>
+  <div class="msg" id="cPasteMsg"></div>
+</div>
 <div id="cList">
   <div class="card">
     <button class="big" id="cNew">➕ Saisir une nouvelle école</button>
-    <details style="margin-top:10px"><summary>📋 Coller une lecture (photo lue par Claude)</summary>
-      <p class="msg">Envoyez la photo du formulaire à Claude dans le chat (« Lis ce formulaire pour la compilation »), puis collez ici sa réponse.</p>
-      <textarea id="cPaste" rows="7" style="width:100%;font:12px monospace" placeholder="nom: EP Guider A&#10;cat: EPF&#10;zone: Rur&#10;statut: Ecoc&#10;nature: CC&#10;salles: 3 0 3&#10;..."></textarea>
-      <button class="big" id="cPasteBtn" style="margin-top:6px">Charger cette lecture</button>
-      <div class="msg" id="cPasteMsg"></div>
-    </details>
   </div>
   <div class="card"><strong>Écoles compilées</strong> <span id="cCount" class="msg"></span>
     <div id="cSchools"></div>
@@ -1092,7 +1092,7 @@ q('cSave').onclick=()=>{
   sync(); const k=cCheck(cur);
   if(!cur.name){alert('Donnez d\'abord le nom de l\'école.');return;}
   if(k.errs.length&&!confirm(k.errs.length+' erreur(s) détectée(s). Enregistrer quand même ? (l\'école sera marquée « à corriger »)')){showResult(k);return;}
-  if(upsert(cur)) closeEdit();
+  if(upsert(cur)){var nm=cur.name; closeEdit(); q('cPasteMsg').innerHTML='<span class="ok">✅ « '+esc(nm)+' » enregistrée. Collez la lecture suivante ci-dessus.</span>'; q('cPaste').value=''; window.scrollTo(0,0);}
 };
 q('cPasteBtn').onclick=()=>{
   const r=cParse(q('cPaste').value);

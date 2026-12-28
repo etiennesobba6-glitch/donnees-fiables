@@ -48,10 +48,33 @@ ul.issues li{margin:6px 0}
 details summary{cursor:pointer;font-weight:600}
 table.synth td,table.synth th{padding:4px 6px;white-space:nowrap}
 table.synth td.lab{min-width:150px;max-width:150px;white-space:normal}
+
+header .back{position:absolute;right:10px;top:10px;padding:6px 10px;font-size:13px}
+header{position:sticky}
+.home{max-width:520px;margin:0 auto;padding:18px 14px}
+.home h2{margin:6px 0 4px}
+.hbtn{display:block;width:100%;text-align:left;margin:12px 0;padding:18px 16px;font-size:18px;font-weight:700;border-radius:12px;line-height:1.3}
+.hbtn small{display:block;font-weight:400;font-size:13px;opacity:.9;margin-top:4px}
+.hbtn.two{background:#0f766e}
+.flds{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fld{display:flex;flex-direction:column;font-size:12px;width:calc(50% - 4px)}
+.fld span{margin-bottom:2px;color:#4a5468}
+.fld input,.fld select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+.sub{width:100%;font-weight:700;margin-top:6px;color:var(--blue)}
+details.card>summary{cursor:pointer;padding:2px 0}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.srow-b{display:flex;gap:6px;flex:none}.srow-b button{padding:7px 10px}
 </style>
 </head>
 <body>
-<header><h1>Données fiables</h1><small>Vérification des effectifs : âge · sexe · année d'études</small></header>
+<div id="home" class="home" hidden>
+  <h2>Données fiables</h2>
+  <div class="msg">Choisissez le travail à faire :</div>
+  <button class="hbtn" onclick="goPage('V')">🔍 Vérification effectifs par âge<small>Contrôler un formulaire d'effectifs (âge · sexe · cours) : erreurs, lignes et colonnes à corriger</small></button>
+  <button class="hbtn two" onclick="goPage('C')">📚 Compilation des données<small>Saisir les formulaires des directeurs (Tableaux 1 à 5) et produire le classeur de l'annuaire</small></button>
+</div>
+<div id="pageV" hidden>
+<header><h1>Vérification effectifs par âge</h1><small>âge · sexe · année d'études</small><button class="sec back" onclick="goHome()">← Accueil</button></header>
 <main>
 
 <div class="card">
@@ -128,6 +151,47 @@ table.synth td.lab{min-width:150px;max-width:150px;white-space:normal}
 </div>
 
 </main>
+</div>
+<div id="pageC" hidden>
+<header><h1>Compilation des données</h1><small>Formulaires remplis par les directeurs · Tableaux 1 à 5</small><button class="sec back" onclick="goHome()">← Accueil</button></header>
+<main>
+<div id="cList">
+  <div class="card">
+    <button class="big" id="cNew">➕ Saisir une nouvelle école</button>
+    <details style="margin-top:10px"><summary>📋 Coller une lecture (photo lue par Claude)</summary>
+      <p class="msg">Envoyez la photo du formulaire à Claude dans le chat (« Lis ce formulaire pour la compilation »), puis collez ici sa réponse.</p>
+      <textarea id="cPaste" rows="7" style="width:100%;font:12px monospace" placeholder="nom: EP Guider A&#10;cat: EPF&#10;zone: Rur&#10;statut: Ecoc&#10;nature: CC&#10;salles: 3 0 3&#10;..."></textarea>
+      <button class="big" id="cPasteBtn" style="margin-top:6px">Charger cette lecture</button>
+      <div class="msg" id="cPasteMsg"></div>
+    </details>
+  </div>
+  <div class="card"><strong>Écoles compilées</strong> <span id="cCount" class="msg"></span>
+    <div id="cSchools"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="cExport">📊 Exporter le classeur (.xlsx)</button>
+      <button class="sec" id="cSynth">Voir la synthèse</button>
+    </div>
+    <div class="msg">Le classeur contient les Tableaux 1 à 5 (une ligne par école, avec totaux par catégorie), une synthèse et une feuille « Contrôle ».</div>
+    <div id="cSynthOut"></div>
+    <button class="sec" id="cClear" style="margin-top:8px">🗑️ Vider la liste</button>
+  </div>
+</div>
+<div id="cEdit" hidden>
+  <div class="card">
+    <input type="text" id="cName" placeholder="Nom de l'école (ex. EP Guider A)">
+    <select id="cCat" style="width:100%;margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff"></select>
+  </div>
+  <div id="cForm"></div>
+  <div class="card" id="cResult"></div>
+  <div class="row" style="position:sticky;bottom:0;background:var(--bg);padding:8px 0">
+    <button class="sec" id="cCheckBtn">🔍 Vérifier</button>
+    <button id="cSave">💾 Enregistrer</button>
+    <button class="sec" id="cCancel">Annuler</button>
+  </div>
+</div>
+</main>
+</div>
+
 
 <!-- ===================== MOTEUR DE CONTRÔLE ===================== -->
 <script id="engine">
@@ -364,8 +428,7 @@ function zipStore(files){ // files: [{name, data:Uint8Array}]
 function xmlEsc(s){return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function colLetter(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
 /* cells: tableau de lignes ; chaque case = valeur ou {v,s} ; s = style 0..6 ; merges : ["A1:D1",...] ; widths : [largeur de A, B...] */
-function buildXlsx(rows,merges,widths,sheetName){
-  const enc=new TextEncoder();
+function sheetXml(rows,merges,widths){
   let sd='';
   rows.forEach((row,r)=>{
     sd+='<row r="'+(r+1)+'">';
@@ -381,32 +444,37 @@ function buildXlsx(rows,merges,widths,sheetName){
   const cols=widths&&widths.length?'<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>':'';
   const mg=merges&&merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>':'';
   const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'+cols+'<sheetData>'+sd+'</sheetData>'+mg+'</worksheet>';
-  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-   +'<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-   +'<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
-   +'<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>'
-   +'<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>'
-   +'<fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/><bgColor indexed="64"/></patternFill></fill></fills>'
-   +'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>'
-   +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-   +'<cellXfs count="7">'
-   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-   +'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-   +'<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
-   +'<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
-   +'<xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
-   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
-   +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
-   +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
-  const wb='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xmlEsc((sheetName||'Feuille1').slice(0,31))+'" sheetId="1" r:id="rId1"/></sheets></workbook>';
-  const wbr='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
-  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
-  const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
-  return zipStore([
-    {name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(rels)},
-    {name:'xl/workbook.xml',data:enc.encode(wb)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(wbr)},
-    {name:'xl/styles.xml',data:enc.encode(styles)},{name:'xl/worksheets/sheet1.xml',data:enc.encode(sheet)}]);
+  return sheet;
 }
+const STYLES_XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+  +'<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+  +'<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+  +'<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>'
+  +'<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>'
+  +'<fill><patternFill patternType="solid"><fgColor rgb="FFEEEEEE"/><bgColor indexed="64"/></patternFill></fill></fills>'
+  +'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>'
+  +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+  +'<cellXfs count="7">'
+  +'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+  +'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  +'<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+  +'<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+  +'<xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+  +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+  +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
+  +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+function buildWorkbook(sheets){
+  const enc=new TextEncoder(), H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const n=sheets.length;
+  const wb=H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((sh,i)=>'<sheet name="'+xmlEsc((sh.name||('Feuille'+(i+1))).replace(/[\\\/?*\[\]:]/g,' ').slice(0,31))+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>';
+  const wbr=H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((sh,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(n+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  const rels=H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const ct=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((sh,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  const files=[{name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(rels)},{name:'xl/workbook.xml',data:enc.encode(wb)},{name:'xl/_rels/workbook.xml.rels',data:enc.encode(wbr)},{name:'xl/styles.xml',data:enc.encode(STYLES_XML)}];
+  sheets.forEach((sh,i)=>files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:enc.encode(sheetXml(sh.rows,sh.merges,sh.widths))}));
+  return zipStore(files);
+}
+function buildXlsx(rows,merges,widths,sheetName){ return buildWorkbook([{rows:rows,merges:merges,widths:widths,name:sheetName}]); }
 /* feuille du tableau 4 ou 5, présentée comme dans l'annuaire statistique */
 function synthSheet(sum){
   const kind=sum.kind, nc=kind===4?22:20, hr=headerRows(kind), rows=[], merges=[];
@@ -426,9 +494,207 @@ function synthSheet(sum){
   const widths=[42]; for(let c=1;c<nc;c++) widths.push(kind===4?6:7);
   return {rows,merges,widths,name:kind===4?'Tableau 4':'Tableau 5'};
 }
-if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading,summarize,flatten,headerRows,CATS,schoolRow4,schoolRow5,buildXlsx,synthSheet,zipStore};
+if(typeof module!=='undefined') module.exports={check,emptyData,ROWS,NCOL,AGEIDS,parseReading,summarize,flatten,headerRows,CATS,schoolRow4,schoolRow5,buildXlsx,buildWorkbook,synthSheet,zipStore};
 </script>
 
+<script id="cengine">
+/* ===== COMPILATION : moteur (pur, testable) ===== */
+const CCLASSES=['SIL','CP','CE I','CE II','CM I','CM II','TOTAL'];
+const CAGES=['5','6','7','8','9','10','11','11+'];
+const TFONCT=[['PAENI','PAENI'],['IPEG','IPEG'],['IPEMP','IPEMP'],['IEG','IEG'],['IEMP','IEMP'],['IAEG','IAEG'],['MEPS','MEPS'],['AE','A/E']];
+const TCONT=[['IC','IC'],['R25','R/25'],['ICR1','ICR1'],['ICR2','ICR2'],['ICR3','ICR3'],['R1000','R/1000'],['ICR2019','ICR2019'],['ICR2020','ICR2020'],['ICR2021','ICR2021'],['ICR2022','ICR2022'],['ICR2023','ICR2023'],['ICR2024','ICR2024'],['ICR2025','ICR2025']];
+function cn(v){ if(v===undefined||v===null) return null; const t=String(v).trim().replace(',','.'); if(t===''||t==='.') return null; const x=Number(t); return isNaN(x)?null:x; }
+function c0(v){ const x=cn(v); return x===null?0:x; }
+function cFilled(v){ return cn(v)!==null; }
+function cEmpty(){ return {id:'',name:'',cat:'EPF',v:{}}; }
+
+/* calculs à partir des valeurs saisies */
+function cCalc(rec){
+  const v=rec.v||{}, o={};
+  o.fonct=TFONCT.reduce((s,k)=>s+c0(v['p_'+k[0]]),0);
+  o.cont=TCONT.reduce((s,k)=>s+c0(v['p_'+k[0]]),0);
+  o.mp=c0(v.p_MP);
+  o.totEtat=o.fonct+o.cont; o.totGe=o.totEtat+o.mp;
+  o.salles=c0(v.dur)+c0(v.sd)+c0(v.mp);
+  // tableau 3
+  o.cam=[c0(v.c_g),c0(v.c_f)]; o.non=[c0(v.n_g),c0(v.n_f)];
+  o.ens=[o.cam[0]+o.non[0],o.cam[1]+o.non[1]]; o.red=[c0(v.r_g),c0(v.r_f)];
+  // tableau 4 : 6 classes + total (G,F,T)
+  o.t4=[]; for(let c=0;c<7;c++){ const g=c0(v['k'+(3*c)]),f=c0(v['k'+(3*c+1)]); o.t4.push([g,f,g+f]); }
+  o.t4sum=[0,1].map(i=>o.t4.slice(0,6).reduce((s,x)=>s+x[i],0));
+  // tableau 5 : G(8), F(8)
+  o.a5g=[...Array(8).keys()].map(i=>c0(v['a'+i])); o.a5f=[...Array(8).keys()].map(i=>c0(v['a'+(9+i)]));
+  o.g5=o.a5g.reduce((a,b)=>a+b,0); o.f5=o.a5f.reduce((a,b)=>a+b,0);
+  o.pct=c0(v.eff)>0?Math.round(c0(v.tbp)*1000/c0(v.eff))/10:0;
+  return o;
+}
+/* contrôles : {errs:[], warns:[]} */
+function cCheck(rec){
+  const v=rec.v||{}, o=cCalc(rec), E=[], W=[];
+  if(!String(rec.name||'').trim()) E.push('Le nom de l\'école manque.');
+  const eff=cn(v.eff);
+  const g3=o.ens[0],f3=o.ens[1],t3=g3+f3;
+  const any3=['c_g','c_f','n_g','n_f'].some(k=>cFilled(v[k]));
+  const any4=[...Array(21).keys()].some(i=>cFilled(v['k'+i]));
+  const any5=[...Array(19).keys()].some(i=>cFilled(v['a'+i]));
+  // Tableau 1
+  if(!v.zone) W.push('Tableau 1 : la zone (Urbaine/Rurale) n\'est pas cochée.');
+  if(!v.statut) W.push('Tableau 1 : le statut (Ecoc/Econc/Encf) n\'est pas coché.');
+  if(!v.nature) W.push('Tableau 1 : la nature (CC/CI) n\'est pas cochée.');
+  if(cFilled(v.tsal) && cn(v.tsal)!==o.salles) E.push('Tableau 1 : salles de classe, T écrit = '+cn(v.tsal)+' mais Dur + SD + MP = '+o.salles+'.');
+  if(!cFilled(v.dur)&&!cFilled(v.sd)&&!cFilled(v.mp)&&!cFilled(v.tsal)) W.push('Tableau 1 : le nombre de salles n\'est pas renseigné.');
+  if(eff===null) E.push('Tableau 1 : l\'effectif des élèves n\'est pas renseigné.');
+  if(v.lat==='OUI' && c0(v.latn)===0) W.push('Tableau 1 : latrines « OUI » mais nombre = 0 ou vide.');
+  if(v.lat==='NON' && c0(v.latn)>0) E.push('Tableau 1 : latrines « NON » mais un nombre ('+cn(v.latn)+') est écrit.');
+  if(cFilled(v.tbn)&&cFilled(v.tbp)){ if(c0(v.tbp)<c0(v.tbn)) W.push('Tables-bancs : moins de places assises ('+c0(v.tbp)+') que de tables-bancs ('+c0(v.tbn)+').'); else if(c0(v.tbp)>5*c0(v.tbn)) W.push('Tables-bancs : plus de 5 places par table-banc, à vérifier.'); }
+  if(eff!==null && o.salles>0 && eff/o.salles>120) W.push('Plus de 120 élèves par salle ('+Math.round(eff/o.salles)+'), à vérifier.');
+  // Tableau 2
+  if(cFilled(v.p_T) && cn(v.p_T)!==o.cont) E.push('Tableau 2 : T (contractuels) écrit = '+cn(v.p_T)+' mais la somme des colonnes = '+o.cont+'.');
+  if(cFilled(v.p_TOT) && cn(v.p_TOT)!==o.totGe) E.push('Tableau 2 : Tot. Gé écrit = '+cn(v.p_TOT)+' mais le calcul donne '+o.totGe+' (fonctionnaires '+o.fonct+' + contractuels '+o.cont+' + MP '+o.mp+').');
+  if(!cFilled(v.p_TOT)&&o.totGe===0) W.push('Tableau 2 : aucun enseignant renseigné.');
+  // Tableau 3
+  if(any3){
+    if(cFilled(v.c_t) && cn(v.c_t)!==o.cam[0]+o.cam[1]) E.push('Tableau 3 : Camerounais, T écrit = '+cn(v.c_t)+' mais G + F = '+(o.cam[0]+o.cam[1])+'.');
+    if(cFilled(v.n_t) && cn(v.n_t)!==o.non[0]+o.non[1]) E.push('Tableau 3 : Non camerounais, T écrit = '+cn(v.n_t)+' mais G + F = '+(o.non[0]+o.non[1])+'.');
+    if(cFilled(v.e_g) && cn(v.e_g)!==g3) E.push('Tableau 3 : Ensemble G écrit = '+cn(v.e_g)+' mais Camerounais + Non camerounais = '+g3+'.');
+    if(cFilled(v.e_f) && cn(v.e_f)!==f3) E.push('Tableau 3 : Ensemble F écrit = '+cn(v.e_f)+' mais Camerounais + Non camerounais = '+f3+'.');
+    if(cFilled(v.e_t) && cn(v.e_t)!==t3) E.push('Tableau 3 : Ensemble T écrit = '+cn(v.e_t)+' mais le calcul donne '+t3+'.');
+    if(cFilled(v.r_t) && cn(v.r_t)!==o.red[0]+o.red[1]) E.push('Tableau 3 : Redoublants, T écrit = '+cn(v.r_t)+' mais G + F = '+(o.red[0]+o.red[1])+'.');
+    if(o.red[0]>g3) E.push('Tableau 3 : plus de garçons redoublants ('+o.red[0]+') que de garçons ('+g3+').');
+    if(o.red[1]>f3) E.push('Tableau 3 : plus de filles redoublantes ('+o.red[1]+') que de filles ('+f3+').');
+    if(eff!==null && t3!==eff) E.push('Tableau 3 : effectif total = '+t3+' mais le Tableau 1 indique '+eff+'.');
+  } else W.push('Tableau 3 : non renseigné.');
+  // Tableau 4
+  if(any4){
+    for(let c=0;c<7;c++){ const w=cn(v['k'+(3*c+2)]); if(w!==null && w!==o.t4[c][2]) E.push('Tableau 4 : '+CCLASSES[c]+', T écrit = '+w+' mais G + F = '+o.t4[c][2]+'.'); }
+    if(o.t4sum[0]!==o.t4[6][0]) E.push('Tableau 4 : somme des garçons des 6 cours = '+o.t4sum[0]+' mais le TOTAL G écrit = '+o.t4[6][0]+'.');
+    if(o.t4sum[1]!==o.t4[6][1]) E.push('Tableau 4 : somme des filles des 6 cours = '+o.t4sum[1]+' mais le TOTAL F écrit = '+o.t4[6][1]+'.');
+    if(any3 && o.t4[6][0]!==g3) E.push('Tableau 4 : total garçons '+o.t4[6][0]+' ≠ Tableau 3 ('+g3+').');
+    if(any3 && o.t4[6][1]!==f3) E.push('Tableau 4 : total filles '+o.t4[6][1]+' ≠ Tableau 3 ('+f3+').');
+    if(eff!==null && o.t4[6][2]!==eff) E.push('Tableau 4 : total '+o.t4[6][2]+' ≠ effectif du Tableau 1 ('+eff+').');
+    if(o.red[0]+o.red[1]>0 && false) {}
+  } else W.push('Tableau 4 : non renseigné.');
+  // Tableau 5
+  if(any5){
+    const tg=cn(v.a8), tf=cn(v.a17), tt=cn(v.a18);
+    if(tg!==null && tg!==o.g5) E.push('Tableau 5 : somme des garçons par âge = '+o.g5+' mais TOTAL 1 écrit = '+tg+'.');
+    if(tf!==null && tf!==o.f5) E.push('Tableau 5 : somme des filles par âge = '+o.f5+' mais TOTAL 2 écrit = '+tf+'.');
+    if(tt!==null && tt!==o.g5+o.f5) E.push('Tableau 5 : TOTAL 1+2 écrit = '+tt+' mais le calcul donne '+(o.g5+o.f5)+'.');
+    if(any4 && o.g5!==o.t4[6][0]) E.push('Tableau 5 : garçons par âge ('+o.g5+') ≠ garçons par cours du Tableau 4 ('+o.t4[6][0]+').');
+    if(any4 && o.f5!==o.t4[6][1]) E.push('Tableau 5 : filles par âge ('+o.f5+') ≠ filles par cours du Tableau 4 ('+o.t4[6][1]+').');
+    if(eff!==null && o.g5+o.f5!==eff) E.push('Tableau 5 : total '+(o.g5+o.f5)+' ≠ effectif du Tableau 1 ('+eff+').');
+  } else W.push('Tableau 5 : non renseigné.');
+  return {errs:E,warns:W};
+}
+
+/* lecture collée (une ligne = une rubrique) */
+const CKEYMAP={}; TFONCT.concat(TCONT).forEach(k=>{CKEYMAP[k[0].toUpperCase()]=k[0]; CKEYMAP[k[1].toUpperCase().replace('/','')]=k[0];});
+CKEYMAP.MP='MP'; CKEYMAP.MPMC='MP'; CKEYMAP.T='T'; CKEYMAP.TOT='TOT'; CKEYMAP.TOTGE='TOT';
+function cNormSel(k,x){
+  const t=String(x||'').trim().toUpperCase().replace(/[.\s]/g,'');
+  if(k==='zone') return /^U/.test(t)?'Urb':/^R/.test(t)?'Rur':'';
+  if(k==='statut') return /^ECONC|^ECONC|NC$/.test(t)&&/^EC/.test(t)&&t.length>=5?'Econc':/^ENC/.test(t)?'Encf':/^EC/.test(t)?'Ecoc':'';
+  if(k==='nature') return t==='CC'?'CC':t==='CI'?'CI':'';
+  if(k==='clot') return /^(O|Y)/.test(t)?'OUI':/^N/.test(t)?'NON':'';
+  if(k==='eau') return /^ROB/.test(t)?'Robinet':/^PU/.test(t)?'Puits':/^FOR/.test(t)?'Forage':'';
+  return '';
+}
+function cParse(txt){
+  const v={}, rec={name:'',cat:'EPF',v:v}, warns=[]; let n=0;
+  const nums=s=>s.trim().split(/[\s;|]+/).filter(x=>x!=='').map(x=>x==='.'||x==='-'?'':x.replace(',','.'));
+  String(txt||'').split(/\r?\n/).forEach(line=>{
+    const m=line.match(/^\s*([A-Za-z0-9éèÉ_ ]+?)\s*[:=]\s*(.*)$/); if(!m) return;
+    const key=m[1].trim().toLowerCase().replace(/\s+/g,''), val=m[2].trim();
+    if(key==='nom'||key==='ecole'||key==='école'){rec.name=val;n++;}
+    else if(key==='cat'){const c=val.toUpperCase().replace(/[^A-Z]/g,''); if(CATS.some(x=>x.id===c)) rec.cat=c; else warns.push('catégorie inconnue : '+val);}
+    else if(key==='ouverture'||key==='date'){v.open=val;n++;}
+    else if(['zone','statut','nature'].includes(key)){const s=cNormSel(key,val); if(s){v[key]=s;n++;} else warns.push(key+' illisible : '+val);}
+    else if(key==='cloture'||key==='clôture'){const s=cNormSel('clot',val); if(s){v.clot=s;n++;}}
+    else if(key==='eau'){const s=cNormSel('eau',val); if(s){v.eau=s;n++;}}
+    else if(key==='salles'){const a=nums(val); if(a.length===3){v.dur=a[0];v.sd=a[1];v.tsal=a[2];} else if(a.length>=4){v.dur=a[0];v.sd=a[1];v.mp=a[2];v.tsal=a[3];} else warns.push('salles : 3 valeurs attendues (Dur SD T)'); n++;}
+    else if(key==='latrines'){ if(/^n/i.test(val)){v.lat='NON';v.latn='';} else {v.lat='OUI';v.latn=nums(val)[0]||'';} n++;}
+    else if(key==='effectif'){v.eff=nums(val)[0]||'';n++;}
+    else if(key==='dist'||key==='distance'){v.dist=nums(val)[0]||'';n++;}
+    else if(key==='tb'||key==='tablesbancs'){const a=nums(val); v.tbn=a[0]||''; v.tbp=a[1]||''; n++;}
+    else if(key==='t2'){ val.split(/[\s;,]+/).forEach(p=>{const q=p.split('='); if(q.length!==2) return; const id=CKEYMAP[q[0].toUpperCase().replace('/','')]; if(id){v['p_'+id]=q[1];} else warns.push('t2 : colonne inconnue '+q[0]);}); n++;}
+    else if(['t3cam','t3non','t3ens','t3red'].includes(key)){const a=nums(val),p={t3cam:'c',t3non:'n',t3ens:'e',t3red:'r'}[key]; v[p+'_g']=a[0]||''; v[p+'_f']=a[1]||''; v[p+'_t']=a[2]||''; n++;}
+    else if(key==='t4'){const a=nums(val); if(a.length!==21) warns.push('t4 : 21 valeurs attendues, '+a.length+' reçues'); a.slice(0,21).forEach((x,i)=>v['k'+i]=x); n++;}
+    else if(key==='t5'){const a=nums(val); if(a.length!==19) warns.push('t5 : 19 valeurs attendues (8 G, T1, 8 F, T2, T1+2), '+a.length+' reçues'); a.slice(0,19).forEach((x,i)=>v['a'+i]=x); n++;}
+  });
+  return {rec:rec,count:n,warns:warns};
+}
+
+/* ===== classeur de compilation (mêmes tableaux que l'annuaire) ===== */
+function cSheetsFrom(list){
+  const byCat={}; CATS.forEach(c=>byCat[c.id]=[]); list.forEach(r=>{(byCat[r.cat]||byCat.EPF).push(r);});
+  Object.keys(byCat).forEach(k=>byCat[k].sort((a,b)=>String(a.name).localeCompare(String(b.name),'fr')));
+  const sheets=[];
+  /* générateur : head(rows déjà faites), nc, rowFn(rec)->valeurs numériques/texte (sans le nom), sumCols = indices (dans rowFn) à totaliser */
+  function build(name,title,headRows,headMerges,nc,rowFn,sumIdx,widths){
+    const rows=[[{v:title,s:1}],[]], merges=['A1:'+colLetter(nc-1)+'1'];
+    headRows.forEach(r=>rows.push(r.map(x=>({v:x,s:2}))));
+    headMerges.forEach(m=>merges.push(m));
+    let r=rows.length+1; const grand=new Array(nc-1).fill(0);
+    GROUPS.forEach(g=>{
+      const cats=CATS.filter(c=>c.group===g.id); if(!cats.some(c=>byCat[c.id].length)) return;
+      cats.forEach(c=>{
+        const L=byCat[c.id]; if(!L.length) return;
+        const tr=[{v:c.label.toUpperCase(),s:3}]; for(let i=1;i<nc;i++) tr.push({v:'',s:3}); rows.push(tr); merges.push('A'+r+':'+colLetter(nc-1)+r); r++;
+        const tot=new Array(nc-1).fill(0);
+        L.forEach(rec=>{ const vals=rowFn(rec); rows.push([{v:rec.name,s:6},...vals.map(x=>({v:x,s:(typeof x==='number'?5:6)}))]); vals.forEach((x,i)=>{ if(sumIdx.includes(i)&&typeof x==='number'){tot[i]+=x;grand[i]+=x;} }); r++; });
+        rows.push([{v:c.tot+' ('+L.length+' école'+(L.length>1?'s':'')+')',s:4},...tot.map((x,i)=>({v:sumIdx.includes(i)?x:'',s:4}))]); r++;
+      });
+    });
+    rows.push([{v:'TOTAL GÉNÉRAL ('+list.length+' écoles)',s:4},...grand.map((x,i)=>({v:sumIdx.includes(i)?x:'',s:4}))]);
+    sheets.push({rows:rows,merges:merges,widths:widths,name:name});
+  }
+  const flag=(a,b)=>a===b?1:0;
+  // Tableau 1
+  const h1a=['NOMS DES ÉCOLES','Date d\'ouverture','Zone','','Statut de l\'école','','','Nature','','Nbres de salles de classe','','','','Clôture','','Point d\'eau','','','Toilettes / Latrines','','Effectif des élèves','Distance à l\'IAEB (km)','Tables-bancs','',''];
+  const h1b=['','','Urb','Rur','Ecoc','Econc','Encf','CC','CI','Dur','SD','MP','T','OUI','NON','Robin.','Puits','Forage','OUI (Nbre)','NON','','','Nbre','Total places assises','%'];
+  build('Identification EP','TABLEAU N°1 : IDENTIFICATION DES ECOLES PRIMAIRES',[h1a,h1b],['A3:A4','B3:B4','C3:D3','E3:G3','H3:I3','J3:M3','N3:O3','P3:R3','S3:T3','U3:U4','V3:V4','W3:Y3'],25,
+    r=>{const v=r.v,o=cCalc(r); return [c0(v.open)||String(v.open||''),flag(v.zone,'Urb'),flag(v.zone,'Rur'),flag(v.statut,'Ecoc'),flag(v.statut,'Econc'),flag(v.statut,'Encf'),flag(v.nature,'CC'),flag(v.nature,'CI'),c0(v.dur),c0(v.sd),c0(v.mp),o.salles,flag(v.clot,'OUI'),flag(v.clot,'NON'),flag(v.eau,'Robinet'),flag(v.eau,'Puits'),flag(v.eau,'Forage'),v.lat==='OUI'?c0(v.latn):0,flag(v.lat,'NON'),c0(v.eff),c0(v.dist),c0(v.tbn),c0(v.tbp),o.pct];},
+    [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,21,22],[34,12,6,6,7,7,7,6,6,6,6,6,6,6,6,8,8,8,10,8,12,10,12,8]);
+  // Tableau 2
+  const f2=TFONCT.map(k=>k[1]), c2=TCONT.map(k=>k[1]);
+  const h2a=['NOMS DES ÉCOLES','Fonctionnaires',...Array(f2.length-1).fill(''),'TOTAL FONCT','Contractuels',...Array(c2.length-1).fill(''),'TOTAL CONT','TOTAL ÉTAT','MP/MC','Tot. Gé'];
+  const h2b=['',...f2,'',...c2,'','','',''];
+  const nc2=1+f2.length+1+c2.length+4;
+  const L=i=>colLetter(i), cf=1, ce=f2.length, ctf=f2.length+1, cc0=f2.length+2, cc1=f2.length+1+c2.length;
+  const m2=['A3:A4',L(cf)+'3:'+L(ce)+'3',L(ctf)+'3:'+L(ctf)+'4',L(cc0)+'3:'+L(cc1)+'3'];
+  for(let i=cc1+1;i<nc2;i++) m2.push(L(i)+'3:'+L(i)+'4');
+  build('Personnels enseignants EP','TABLEAU N°2 : PERSONNEL ENSEIGNANTS',[h2a,h2b],m2,nc2,
+    r=>{const v=r.v,o=cCalc(r); return [...TFONCT.map(k=>c0(v['p_'+k[0]])),o.fonct,...TCONT.map(k=>c0(v['p_'+k[0]])),o.cont,o.totEtat,o.mp,o.totGe];},
+    [...Array(nc2-1).keys()],[34,...Array(nc2-1).fill(8)]);
+  // Tableau 3
+  build('Effectifs par nation et sexe EP','TABLEAU N°3 : EFFECTIF DES ELEVES PAR NATIONALITE ET PAR SEXE',[['NOMS DES ÉCOLES','CAMEROUNAIS','','','NON CAMEROUNAIS','','','ENSEMBLE','','','REDOUBLANTS','',''],['','G','F','T','G','F','T','G','F','T','G','F','T']],['A3:A4','B3:D3','E3:G3','H3:J3','K3:M3'],13,
+    r=>{const o=cCalc(r); return [o.cam[0],o.cam[1],o.cam[0]+o.cam[1],o.non[0],o.non[1],o.non[0]+o.non[1],o.ens[0],o.ens[1],o.ens[0]+o.ens[1],o.red[0],o.red[1],o.red[0]+o.red[1]];},
+    [...Array(12).keys()],[34,...Array(12).fill(7)]);
+  // Tableau 4
+  const h4a=['NOMS DES ÉCOLES']; CCLASSES.forEach(c=>h4a.push(c,'','')); const h4b=['']; for(let i=0;i<7;i++) h4b.push('G','F','T');
+  const m4=['A3:A4']; for(let g=0;g<7;g++) m4.push(colLetter(1+3*g)+'3:'+colLetter(3+3*g)+'3');
+  build('Effectifs par cours et sexe EP','TABLEAU N°4 : EFFECTIF DES ELEVES PAR COURS ET PAR SEXE',[h4a,h4b],m4,22,
+    r=>{const o=cCalc(r); const out=[]; o.t4.forEach(x=>out.push(x[0],x[1],x[2])); return out;},[...Array(21).keys()],[34,...Array(21).fill(6)]);
+  // Tableau 5
+  const h5a=['NOMS DES ÉCOLES','GARÇONS',...Array(8).fill(''),'FILLES',...Array(8).fill(''),'TOTAL 1+2'];
+  const h5b=['',...CAGES,'TOTAL 1',...CAGES,'TOTAL 2',''];
+  build('Effectifs par âge et sexe EP','TABLEAU N°5 : EFFECTIF DES ELEVES PAR AGE ET SEXE',[h5a,h5b],['A3:A4','B3:J3','K3:S3','T3:T4'],20,
+    r=>{const o=cCalc(r); return [...o.a5g,o.g5,...o.a5f,o.f5,o.g5+o.f5];},[...Array(19).keys()],[34,...Array(19).fill(6)]);
+  // Synthèse : tableaux I et II de l'annuaire
+  const rows=[[{v:'SYNTHÈSE : NOMBRE D\'ÉCOLES ET EFFECTIFS PAR CATÉGORIE (écoles compilées)',s:1}],[],['Catégorie','Nombre d\'écoles','G','F','T'].map(x=>({v:x,s:2}))];
+  const tt=[0,0,0,0];
+  CATS.forEach(c=>{const L=byCat[c.id]; let g=0,f=0; L.forEach(r=>{const o=cCalc(r); const eg=o.ens[0]||o.t4[6][0]||o.g5, ef=o.ens[1]||o.t4[6][1]||o.f5; g+=eg;f+=ef;}); rows.push([{v:c.label,s:6},{v:L.length,s:5},{v:g,s:5},{v:f,s:5},{v:g+f,s:5}]); tt[0]+=L.length;tt[1]+=g;tt[2]+=f;tt[3]+=g+f;});
+  rows.push([{v:'TOTAL',s:4},{v:tt[0],s:4},{v:tt[1],s:4},{v:tt[2],s:4},{v:tt[3],s:4}]);
+  sheets.push({rows:rows,merges:['A1:E1'],widths:[52,14,10,10,10],name:'Synthèse effectifs'});
+  // Contrôle
+  const cr=[[{v:'École',s:2},{v:'Catégorie',s:2},{v:'État',s:2},{v:'Erreurs',s:2},{v:'À voir',s:2},{v:'Détail',s:2}]];
+  list.forEach(r=>{const k=cCheck(r); cr.push([{v:r.name,s:6},{v:(CATS.find(c=>c.id===r.cat)||{}).short||r.cat,s:6},{v:k.errs.length?'À CORRIGER':'OK',s:6},{v:k.errs.length,s:5},{v:k.warns.length,s:5},{v:k.errs.concat(k.warns.map(x=>'(à voir) '+x)).join(' | '),s:6}]);});
+  sheets.push({rows:cr,merges:[],widths:[34,22,12,9,9,110],name:'Contrôle'});
+  return sheets;
+}
+if(typeof module!=='undefined') module.exports={cn,cCalc,cCheck,cParse,cSheetsFrom,TFONCT,TCONT};
+
+</script>
 <!-- ===================== INTERFACE ===================== -->
 <script>
 const $=id=>document.getElementById(id);
@@ -747,6 +1013,113 @@ $('newBtn').onclick=()=>{data=emptyData();doubtful={};cellState={};$('school').v
 $('demoBtn').onclick=()=>{data=demo();doubtful={};$('school').value='École fictive (exemple)';resetView();run();};
 $('clearBtn').onclick=()=>{if(confirm('Vider la liste des écoles ?')){localStorage.removeItem(KEY);renderHist();}};
 $('saveKey').onclick=()=>{localStorage.setItem('effectifs_key',$('apikey').value.trim());$('apikey').value='';alert('Clé enregistrée sur ce téléphone.');};
+</script>
+<script>
+(function(){
+const q=id=>document.getElementById(id);
+const KEY='compil_schools';
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]');}catch(e){return [];}}
+function save(l){try{localStorage.setItem(KEY,JSON.stringify(l));}catch(e){alert('Enregistrement impossible sur ce téléphone.');}}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+let cur=null;
+q('cCat').innerHTML=CATS.map(c=>'<option value="'+c.id+'"'+(c.id==='EPF'?' selected':'')+'>'+c.short+'</option>').join('');
+
+/* ----- construction du formulaire ----- */
+function num(k,label,w){return '<label class="fld"><span>'+label+'</span><input type="text" inputmode="decimal" data-k="'+k+'" style="'+(w?'width:'+w:'')+'"></label>';}
+function sel(k,label,opts){return '<label class="fld"><span>'+label+'</span><select data-k="'+k+'"><option value="">—</option>'+opts.map(o=>'<option>'+o+'</option>').join('')+'</select></label>';}
+function sec(title,body,open){return '<details class="card" '+(open?'open':'')+'><summary><strong>'+title+'</strong></summary><div class="flds">'+body+'</div></details>';}
+function buildForm(){
+  let h='';
+  h+=sec('Tableau 1 : Identification',
+    num('open','Année d\'ouverture')+sel('zone','Zone',['Urb','Rur'])+sel('statut','Statut',['Ecoc','Econc','Encf'])+sel('nature','Nature',['CC','CI'])
+    +num('dur','Salles Dur')+num('sd','Salles SD')+num('mp','Salles MP')+num('tsal','Salles T (écrit)')
+    +sel('clot','Clôture',['OUI','NON'])+sel('eau','Point d\'eau',['Robinet','Puits','Forage'])+sel('lat','Latrines',['OUI','NON'])+num('latn','Latrines (nbre)')
+    +num('eff','Effectif des élèves')+num('dist','Distance IAEB (km)')+num('tbn','Tables-bancs (nbre)')+num('tbp','Places assises'),true);
+  h+=sec('Tableau 2 : Personnel enseignant',
+    '<div class="sub">Fonctionnaires</div>'+TFONCT.map(k=>num('p_'+k[0],k[1])).join('')
+    +'<div class="sub">Contractuels</div>'+TCONT.map(k=>num('p_'+k[0],k[1])).join('')
+    +'<div class="sub">Autres</div>'+num('p_MP','MP/MC')+num('p_T','T (écrit)')+num('p_TOT','Tot. Gé (écrit)'));
+  h+=sec('Tableau 3 : Nationalité et sexe',
+    ['c|Camerounais','n|Non camerounais','e|Ensemble (écrit)','r|Redoublants'].map(x=>{const p=x.split('|');return '<div class="sub">'+p[1]+'</div>'+num(p[0]+'_g','G')+num(p[0]+'_f','F')+num(p[0]+'_t','T');}).join(''));
+  let t4='';CCLASSES.forEach((c,i)=>{t4+='<div class="sub">'+c+'</div>'+num('k'+3*i,'G')+num('k'+(3*i+1),'F')+num('k'+(3*i+2),'T');});
+  h+=sec('Tableau 4 : Par cours et sexe',t4);
+  let t5='<div class="sub">Garçons</div>';CAGES.forEach((a,i)=>t5+=num('a'+i,a));t5+=num('a8','TOTAL 1');
+  t5+='<div class="sub">Filles</div>';CAGES.forEach((a,i)=>t5+=num('a'+(9+i),a));t5+=num('a17','TOTAL 2')+'<div class="sub">Général</div>'+num('a18','TOTAL 1+2');
+  h+=sec('Tableau 5 : Par âge et sexe',t5);
+  q('cForm').innerHTML=h;
+  q('cForm').querySelectorAll('input,select').forEach(el=>{el.addEventListener('input',()=>{if(cur) cur.v[el.dataset.k]=el.value;});el.addEventListener('change',()=>{if(cur) cur.v[el.dataset.k]=el.value;});});
+}
+function fill(){
+  q('cName').value=cur.name||''; q('cCat').value=cur.cat||'EPF';
+  q('cForm').querySelectorAll('[data-k]').forEach(el=>{el.value=(cur.v[el.dataset.k]!==undefined?cur.v[el.dataset.k]:'');});
+  q('cResult').innerHTML='<span class="msg">Remplissez le formulaire puis touchez « Vérifier ».</span>';
+}
+function showResult(k){
+  let h='';
+  if(!k.errs.length) h+='<div class="big-status ok">✅ Aucune erreur détectée</div>';
+  else h+='<div class="big-status bad">❌ '+k.errs.length+' erreur(s)</div><ul class="issues">'+k.errs.map(x=>'<li class="bad">'+esc(x)+'</li>').join('')+'</ul>';
+  if(k.warns.length) h+='<div class="wr"><b>À voir :</b></div><ul class="issues">'+k.warns.map(x=>'<li class="wr">'+esc(x)+'</li>').join('')+'</ul>';
+  q('cResult').innerHTML=h; q('cResult').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function sync(){cur.name=q('cName').value.trim();cur.cat=q('cCat').value;}
+function openEdit(rec){
+  cur=JSON.parse(JSON.stringify(rec)); cur.v=cur.v||{};
+  q('cList').hidden=true; q('cEdit').hidden=false; fill(); window.scrollTo(0,0);
+  if(rec.name&&Object.keys(rec.v||{}).length>3) showResult(cCheck(cur));
+}
+function closeEdit(){cur=null;q('cEdit').hidden=true;q('cList').hidden=false;renderList();window.scrollTo(0,0);}
+
+/* ----- liste ----- */
+function renderList(){
+  const l=load(); q('cCount').textContent='('+l.length+')';
+  if(!l.length){q('cSchools').innerHTML='<div class="msg">Aucune école pour le moment.</div>';return;}
+  const sorted=l.map((r,i)=>({r,i})).sort((a,b)=>(CATS.findIndex(c=>c.id===a.r.cat)-CATS.findIndex(c=>c.id===b.r.cat))||a.r.name.localeCompare(b.r.name,'fr'));
+  q('cSchools').innerHTML=sorted.map(({r,i})=>{const k=cCheck(r);const c=CATS.find(x=>x.id===r.cat)||CATS[1];
+    return '<div class="srow"><div><b>'+esc(r.name)+'</b><br><small>'+c.short+' · '+(k.errs.length?'<span class="bad">'+k.errs.length+' erreur(s)</span>':'<span class="ok">OK</span>')+(k.warns.length?' · <span class="wr">'+k.warns.length+' à voir</span>':'')+'</small></div><div class="srow-b"><button class="sec" data-ed="'+i+'">Modifier</button><button class="sec" data-del="'+i+'">✕</button></div></div>';}).join('');
+  q('cSchools').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openEdit(load()[+b.dataset.ed]));
+  q('cSchools').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const l2=load();if(confirm('Supprimer « '+l2[+b.dataset.del].name+' » ?')){l2.splice(+b.dataset.del,1);save(l2);renderList();q('cSynthOut').innerHTML='';}});
+}
+function upsert(rec){
+  const l=load();
+  if(rec.id){const i=l.findIndex(x=>x.id===rec.id); if(i>=0) l[i]=rec; else l.push(rec);}
+  else{rec.id=String(Date.now())+Math.floor(Math.random()*1000); const same=l.findIndex(x=>x.name.toLowerCase()===rec.name.toLowerCase()&&x.cat===rec.cat); if(same>=0&&!confirm('Une école « '+rec.name+' » existe déjà. La remplacer ?')) return false; if(same>=0){rec.id=l[same].id;l[same]=rec;} else l.push(rec);}
+  save(l); return true;
+}
+q('cNew').onclick=()=>openEdit(cEmpty());
+q('cCancel').onclick=closeEdit;
+q('cCheckBtn').onclick=()=>{sync();showResult(cCheck(cur));};
+q('cSave').onclick=()=>{
+  sync(); const k=cCheck(cur);
+  if(!cur.name){alert('Donnez d\'abord le nom de l\'école.');return;}
+  if(k.errs.length&&!confirm(k.errs.length+' erreur(s) détectée(s). Enregistrer quand même ? (l\'école sera marquée « à corriger »)')){showResult(k);return;}
+  if(upsert(cur)) closeEdit();
+};
+q('cPasteBtn').onclick=()=>{
+  const r=cParse(q('cPaste').value);
+  if(!r.count){q('cPasteMsg').textContent='Rien de reconnu. Vérifiez que chaque ligne est de la forme « clé: valeurs ».';return;}
+  q('cPasteMsg').textContent=r.count+' rubrique(s) lues.'+(r.warns.length?' Attention : '+r.warns.join(' ; ')+'.':'');
+  q('cPaste').value='';
+  openEdit(r.rec);
+};
+q('cExport').onclick=async()=>{
+  const l=load(); if(!l.length){alert('Aucune école enregistrée.');return;}
+  const bytes=buildWorkbook(cSheetsFrom(l));
+  await exportFile('compilation-annuaire.xlsx',bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Compilation des données',l.map(r=>r.name).join('\n'));
+};
+q('cSynth').onclick=()=>{
+  const l=load(); if(!l.length){q('cSynthOut').innerHTML='<div class="msg">Aucune école.</div>';return;}
+  const rows=cSheetsFrom(l).find(s=>s.name==='Synthèse effectifs').rows.slice(2);
+  q('cSynthOut').innerHTML='<div class="tablewrap" style="margin-top:8px"><table class="synth">'+rows.map((r,i)=>'<tr>'+r.map((c,j)=>(i===0?'<th>':'<td'+(j===0?' style="text-align:left;padding:4px 6px"':' style="padding:4px 6px"')+'>')+esc(c.v)+(i===0?'</th>':'</td>')).join('')+'</tr>').join('')+'</table></div>';
+};
+q('cClear').onclick=()=>{if(confirm('Vider toute la liste des écoles compilées ?')){localStorage.removeItem(KEY);renderList();q('cSynthOut').innerHTML='';}};
+buildForm(); renderList();
+window.cRefresh=renderList;
+})();
+
+function goPage(p){['home','pageV','pageC'].forEach(i=>document.getElementById(i).hidden=true);document.getElementById(p==='V'?'pageV':'pageC').hidden=false;try{localStorage.setItem('last_page',p);}catch(e){}window.scrollTo(0,0);}
+function goHome(){['pageV','pageC'].forEach(i=>document.getElementById(i).hidden=true);document.getElementById('home').hidden=false;window.scrollTo(0,0);}
+document.getElementById('home').hidden=false;
+document.addEventListener('backbutton',goHome);
 </script>
 </body>
 </html>
